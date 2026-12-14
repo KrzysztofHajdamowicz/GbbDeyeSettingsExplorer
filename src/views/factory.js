@@ -274,7 +274,34 @@ function homeScreen() {
     gauge('grid', 'grid', kw('gridP'), 20, null, () => go('gridinfo')),
     gauge('batt', 'batt', kw('battP'), 20, live('battSoc'), () => go('battinfo')),
     gauge('load', 'load', kw('loadP'), 20, null, () => go('loadinfo')),
-    h('span', { class: 'lon' + (on ? '' : ' off') }, on ? 'ON' : 'OFF'));
+    h('button', { class: 'lon' + (on ? '' : ' off'), onclick: () => go('detail'), 'aria-label': state.lang === 'pl' ? 'Szczegóły' : 'Details' }, on ? 'ON' : 'OFF'));
+}
+
+// The LCD's detail screen behind the ON/OFF button: per-phase load, grid
+// (LD = inverter-side CT, HM = external meter CT), inverter output, battery, PV.
+function detailScreen() {
+  const n = (key, digits, unit) => { const v = liveNum(key); return v === undefined ? '—' : `${v.toFixed(digits)}${unit}`; };
+  const row = (...cells) => cells.map((c) => (typeof c === 'string' ? lbl(c) : c));
+  const panel = (cls, title, top, rows) => h('div', { class: 'ldpanel ' + cls }, h('div', { class: 'ldtop' }, top), h('div', { class: 'ldrows' }, rows), h('div', { class: 'ldbar' }, title));
+  const phases = (f) => [1, 2, 3].flatMap(f);
+  const pv = (i) => `M${i}:${n(`pv${i}P`, 0, '') === '—' ? '—' : ((liveNum(`pv${i}P`) || 0) / 1000).toFixed(2)}kW/ ${n(`pv${i}V`, 0, 'V')}/ ${n(`pv${i}I`, 1, 'A')}`;
+  return h('div', { class: 'lscreen detail', onclick: () => go('home') },
+    h('div', { class: 'ldleft' },
+      panel('load', 'Load', lbl(n('loadP', 0, ' W'), 'c'), phases((i) => row(n(`loadV${i}`, 0, 'V'), lbl(n(`loadP${i}`, 0, 'W'), 'r')))),
+      panel('batt', 'Battery', lbl(n('battP', 0, 'W'), 'c'), [
+        lbl(`SOC: ${n('battSoc', 0, '%')}`), lbl(`BAT_V:${n('battV', 2, ' V')}`),
+        h('span', { class: 'lt' }, `${n('battI', 2, ' A')}/`, na()), lbl(n('battTemp', 1, ' C'))])),
+    panel('grid', 'Grid', [lbl(n('gridIntP', 0, ' W'), 'c'), lbl(n('gridHz', 1, ' Hz'), 'c')], [
+      ...phases((i) => row(n(`gridV${i}`, 0, 'V'), lbl(n(`gridI${i}`, 1, 'A'), 'r'))),
+      lbl('HM:', 'c'), lbl('LD:', 'c'),
+      ...phases((i) => [lbl(n(`ct${i}`, 0, 'W'), 'c'), lbl(n(`ld${i}`, 0, 'W'), 'c')])]),
+    panel('inv', 'Inverter', [lbl(n('invP', 0, ' W'), 'c'), lbl(n('invHz', 1, ' Hz'), 'c')], [
+      ...phases((i) => row(n(`invV${i}`, 0, 'V'), lbl(n(`invI${i}`, 1, 'A'), 'r'))),
+      lbl('INV_P:'), lbl(''),
+      lbl(n('invP1', 0, 'W')), lbl(''),
+      lbl(n('invP2', 0, 'W')), lbl('AC_T:', 'c'),
+      lbl(n('invP3', 0, 'W')), lbl(n('acTemp', 1, 'C'), 'c')]),
+    panel('pv', 'PV', null, [lbl(pv(1)), lbl(pv(2))]));
 }
 
 function infoScreen(title, body) {
@@ -283,6 +310,7 @@ function infoScreen(title, body) {
 
 const SCREENS = {
   home: homeScreen,
+  detail: detailScreen,
   setup: setupScreen,
   solar: () => infoScreen('Solar', [
     grid('1fr 1fr 1fr', lbl(`PV1-V: ${live('pv1V')}`), lbl(`PV1-I: ${live('pv1I')}`), lbl(`PV1-P: ${live('pv1P')}`),
@@ -307,7 +335,7 @@ const SCREENS = {
 };
 
 function back() {
-  if (['solar', 'battinfo', 'gridinfo', 'loadinfo', 'setup'].includes(lcd.screen)) go('home');
+  if (['solar', 'battinfo', 'gridinfo', 'loadinfo', 'detail', 'setup'].includes(lcd.screen)) go('home');
   else if (lcd.screen !== 'home') go('setup');
 }
 

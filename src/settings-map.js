@@ -218,6 +218,14 @@ export const LIVE = {
   loadV1: f({ reg: 644, scale: 0.1, unit: 'V' }), loadV2: f({ reg: 645, scale: 0.1, unit: 'V' }), loadV3: f({ reg: 646, scale: 0.1, unit: 'V' }),
   loadP1: f({ reg: 650, signed: true, unit: 'W' }), loadP2: f({ reg: 651, signed: true, unit: 'W' }), loadP3: f({ reg: 652, signed: true, unit: 'W' }),
   battToday: f({ reg: 514, scale: 0.1, unit: ' KWH' }), battDisToday: f({ reg: 515, scale: 0.1, unit: ' KWH' }),
+  // Detail screen (the ON/OFF button on the home screen).
+  gridIntP: f({ reg: 607, signed: true, unit: 'W' }),
+  gridI1: f({ reg: 610, scale: 0.01, signed: true, unit: 'A' }), gridI2: f({ reg: 611, scale: 0.01, signed: true, unit: 'A' }), gridI3: f({ reg: 612, scale: 0.01, signed: true, unit: 'A' }),
+  invV1: f({ reg: 627, scale: 0.1, unit: 'V' }), invV2: f({ reg: 628, scale: 0.1, unit: 'V' }), invV3: f({ reg: 629, scale: 0.1, unit: 'V' }),
+  invI1: f({ reg: 630, scale: 0.01, signed: true, unit: 'A' }), invI2: f({ reg: 631, scale: 0.01, signed: true, unit: 'A' }), invI3: f({ reg: 632, scale: 0.01, signed: true, unit: 'A' }),
+  invP1: f({ reg: 633, signed: true, unit: 'W' }), invP2: f({ reg: 634, signed: true, unit: 'W' }), invP3: f({ reg: 635, signed: true, unit: 'W' }),
+  invP: f({ reg: 636, signed: true, unit: 'W' }), invHz: f({ reg: 638, scale: 0.01, unit: 'Hz' }),
+  acTemp: f({ reg: 541, scale: 0.1, offset: 1000, unit: 'C' }),
 };
 
 export const IDENTITY = {

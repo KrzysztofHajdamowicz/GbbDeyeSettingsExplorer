@@ -124,7 +124,19 @@ dialog::backdrop { background: rgba(0,0,0,.4); }
 .lkw { position: absolute; left: 0; right: 0; bottom: -2.4cqw; font-size: 2.6cqw; }
 .lsoc { position: absolute; left: 0; right: 0; top: 3.2cqw; color: #4fd12c; font-weight: 700; font-size: 2.8cqw; }
 .lon { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -30%); width: 13cqw; height: 13cqw; border-radius: 50%; border: 1.2cqw solid #3aa33a; display: grid; place-items: center; font: 700 4.4cqw Arial; color: #3a7a3a; }
+button.lon { background: none; cursor: pointer; padding: 0; }
 .lon.off { border-color: #b33; color: #b33; }
+.lscreen.detail { display: grid; grid-template: minmax(0, 1fr) minmax(0, .38fr) / 1fr 1fr 1fr; grid-template-areas: 'left grid inv' 'left pv pv'; background: linear-gradient(180deg, #f4fbff, #d9ecf4); color: #333; cursor: pointer; font: 700 2.6cqw Arial; }
+.ldleft { grid-area: left; display: grid; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); min-height: 0; }
+.ldpanel { display: flex; flex-direction: column; border: .3cqw solid #444; border-width: 0 .3cqw .3cqw 0; min-height: 0; overflow: hidden; }
+.ldleft .ldpanel { border-right: .3cqw solid #444; }
+.ldpanel.grid { grid-area: grid; } .ldpanel.inv { grid-area: inv; border-right: 0; } .ldpanel.pv { grid-area: pv; border-right: 0; }
+.ldtop { display: grid; gap: .3cqw; padding: 1cqw 2cqw .4cqw; }
+.ldrows { display: grid; grid-template-columns: 1fr 1fr; align-content: start; gap: .3cqw 1cqw; padding: .4cqw 2cqw; flex: 1; min-height: 0; }
+.ldpanel.batt .ldrows, .ldpanel.pv .ldrows { grid-template-columns: 1fr; }
+.ldpanel.pv .ldrows { grid-template-columns: 1fr 1fr; font-size: 2.6cqw; white-space: nowrap; }
+.ldbar { background: linear-gradient(180deg, #6a6af0, #4a3fe0); color: #2b2523; text-align: center; font-size: 3.4cqw; padding: .2cqw 0; }
+.ldpanel .lbox.na { display: inline; font-size: inherit; padding: 0 .4cqw; min-height: 0; height: auto; border-width: .2cqw; }
 .lscreen.info .linfo { grid-column: 1 / -1; padding: 2.4cqw 4cqw; font-size: 3.2cqw; font-weight: 700; position: relative; }
 .lcol { display: grid; justify-items: start; gap: 2cqw; padding-left: 14cqw; }
 .lfoot { position: absolute; left: 4cqw; right: 20cqw; bottom: 1cqw; display: flex; justify-content: space-between; align-items: end; }
