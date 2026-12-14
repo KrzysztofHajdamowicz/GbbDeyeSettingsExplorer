@@ -18,10 +18,10 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - name: System packages (WebKitGTK, WebDriver, Xvfb)
+      - name: System packages (WebKitGTK, WebDriver, Xvfb, libudev for serial ports, socat)
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev webkit2gtk-driver xvfb gnome-keyring dbus-x11
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev webkit2gtk-driver xvfb gnome-keyring dbus-x11 libudev-dev socat
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -44,6 +44,16 @@ jobs:
           cargo build --manifest-path src-tauri/Cargo.toml
           cargo install tauri-driver --locked
           xvfb-run -a sh -c 'tauri-driver > tauri-driver.log 2>&1 & td=$!; sleep 2; node test/e2e-tauri.mjs "$PWD/src-tauri/target/debug/deye-settings"; rc=$?; kill $td; exit $rc'
+      - name: Local transports (Modbus TCP, RTU over TCP, Solarman V5, RTU on a pty)
+        # socat links two ptys: the fake inverter holds one end, the app opens
+        # the other as its serial port.
+        run: |
+          pkill -f tauri-driver || true
+          socat pty,raw,echo=0,link=/tmp/ttyApp pty,raw,echo=0,link=/tmp/ttyFakeInv > socat.log 2>&1 &
+          sleep 1
+          node test/fake-modbus.mjs --pty /tmp/ttyFakeInv > fake-modbus.log 2>&1 &
+          sleep 1
+          xvfb-run -a sh -c 'tauri-driver > tauri-driver-local.log 2>&1 & td=$!; sleep 2; node test/e2e-local.mjs "$PWD/src-tauri/target/debug/deye-settings" /tmp/ttyApp; rc=$?; kill $td; exit $rc'
       - name: Plant Token in the OS credential store (GNOME Keyring)
         # tauri-driver listens on a fixed port: make sure the previous step's
         # instance is gone.

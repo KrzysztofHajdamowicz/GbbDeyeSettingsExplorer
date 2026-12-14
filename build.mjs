@@ -4,7 +4,7 @@
 // Usage: node build.mjs
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 
-const ORDER = ['modbus.js', 'codec.js', 'mqtt-ws.js', 'connection.js', 'mqtt-tauri.js', 'gbb-link.js', 'demo-link.js', 'i18n.js', 'settings-map.js', 'profiles.js',
+const ORDER = ['modbus.js', 'codec.js', 'mqtt-ws.js', 'connection.js', 'mqtt-tauri.js', 'gbb-link.js', 'local-link.js', 'demo-link.js', 'i18n.js', 'settings-map.js', 'profiles.js',
   'app.js', 'views/modern.js', 'views/factory.js'];
 const strip = (src) => src
   .replace(/^import[\s\S]*?from\s+['"][^'"]+['"];\s*$/gm, '')

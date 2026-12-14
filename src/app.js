@@ -7,6 +7,7 @@ import { SETTINGS, LIVE, IDENTITY } from './settings-map.js';
 import { PROFILES, applyProfile, detect, ID_START, ID_COUNT, ID_COUNT_SHORT } from './profiles.js';
 import { GbbLink } from './gbb-link.js';
 import { DemoLink } from './demo-link.js';
+import { LocalLink, listPorts, discoverLoggers, describeLocal } from './local-link.js';
 import { brokerFor, wsUrl, WS_URL_TEMPLATE, BROKER_URL_RE, NATIVE, normalizeCode, redeemCode, PLANT_ID_RE } from './connection.js';
 import { STRINGS, LOG } from './i18n.js';
 import { renderModern } from './views/modern.js';
@@ -34,6 +35,10 @@ export const state = {
   form: {
     tab: 'token', plantId: saved('plantId', ''), host: saved('host', ''), token: '', remember: false, stored: false,
     wsTemplate: saved(NATIVE ? 'brokerUrl' : 'wsTemplate', WS_URL_TEMPLATE), toTopic: saved('toTopic', ''), fromTopic: saved('fromTopic', ''), slave: saved('slave', 1), code: '', model: saved('model', 'auto'),
+    // Direct links (desktop app): transport and its parameters.
+    localKind: saved('localKind', 'tcp'), localDevice: saved('localDevice', ''), localBaud: saved('localBaud', 9600), localParity: saved('localParity', 'N'),
+    localStop: saved('localStop', 1), localHost: saved('localHost', ''), localPort: saved('localPort', ''), localSerial: saved('localSerial', ''),
+    ports: null, loggers: null,
   },
 };
 
@@ -329,6 +334,7 @@ export async function connect() {
     await readAll();
     return schedulePoll();
   }
+  if (f.tab === 'local') return connectLocal();
   if (f.tab === 'code') {
     const code = normalizeCode(f.code);
     f.code = '';
@@ -368,7 +374,63 @@ export async function connect() {
   return schedulePoll();
 }
 
+const LOCAL_PORTS = { tcp: 502, rtutcp: 8899, solarmanv5: 8899 };
+
+function localArgs(f) {
+  if (f.localKind === 'rtu') {
+    if (!f.localDevice) throw new Error(t('localNoPort'));
+    return { kind: 'rtu', device: f.localDevice, baud: Number(f.localBaud) || 9600, parity: f.localParity, stopBits: Number(f.localStop) === 2 ? 2 : 1 };
+  }
+  const host = f.localHost.trim();
+  if (!host) throw new Error(t('localNoHost'));
+  const port = Number(f.localPort) || LOCAL_PORTS[f.localKind];
+  if (f.localKind !== 'solarmanv5') return { kind: f.localKind, host, port };
+  const serial = Number(String(f.localSerial).trim());
+  if (!Number.isInteger(serial) || serial <= 0 || serial > 0xffffffff) throw new Error(t('localNoSerial'));
+  return { kind: 'solarmanv5', host, port, serial };
+}
+
+async function connectLocal() {
+  const f = state.form;
+  let args;
+  try { args = localArgs(f); } catch (e) { return log(e.message, 'err'); }
+  for (const k of ['localKind', 'localDevice', 'localBaud', 'localParity', 'localStop', 'localHost', 'localPort', 'localSerial', 'slave']) keep(k, f[k]);
+  state.conn = 'connecting';
+  render();
+  const link = new LocalLink(args);
+  try {
+    await link.connect();
+  } catch (e) {
+    state.conn = 'disconnected';
+    log(L().connectFail(String(e.message ?? e)), 'err');
+    return render();
+  }
+  state.link = link;
+  state.target = describeLocal(args);
+  state.conn = 'connected';
+  log(L().localConnected(state.target), 'ok');
+  render();
+  if (!(await withBusy(discover))) return disconnect();
+  await readAll();
+  return schedulePoll();
+}
+
+async function refreshPorts() {
+  try { state.form.ports = await listPorts(); } catch (e) { state.form.ports = []; log(String(e.message ?? e), 'err'); }
+  if (!state.form.localDevice && state.form.ports.length) state.form.localDevice = state.form.ports[0].name;
+  render();
+}
+
+async function findLoggers() {
+  state.form.loggers = 'searching';
+  render();
+  try { state.form.loggers = await discoverLoggers(); } catch (e) { state.form.loggers = []; log(String(e.message ?? e), 'err'); }
+  log(L().loggersFound(state.form.loggers.length), state.form.loggers.length ? 'ok' : 'warn');
+  render();
+}
+
 export function disconnect() {
+  state.target = null;
   clearTimeout(pollTimer);
   state.model = null;
   state.device = null;
@@ -468,12 +530,13 @@ function renderConnect() {
       h('p', { class: 'warn' }, t('codeHint')),
     ],
     demo: [h('p', { class: 'muted' }, t('demoHint'))],
+    local: NATIVE ? renderLocalForm(f, inp) : [],
   }[f.tab];
   return h('section', { class: 'card connect' },
-    h('div', { class: 'tabs' }, tab('token', t('tabToken')), tab('code', t('tabCode')), tab('demo', t('tabDemo'))),
+    h('div', { class: 'tabs' }, tab('token', t('tabToken')), tab('code', t('tabCode')), NATIVE ? tab('local', t('tabLocal')) : null, tab('demo', t('tabDemo'))),
     h('form', { onsubmit: (e) => { e.preventDefault(); connect(); } },
       body,
-      f.tab !== 'demo' ? h('details', { class: 'adv' }, h('summary', null, t('advanced')),
+      f.tab !== 'demo' && f.tab !== 'local' ? h('details', { class: 'adv' }, h('summary', null, t('advanced')),
         field(t(NATIVE ? 'brokerUrl' : 'wsUrl'), inp('wsTemplate', { spellcheck: 'false' })),
         field(t('toTopic'), inp('toTopic', { placeholder: '{PlantId}/ModbusInMqtt/toDevice', spellcheck: 'false' })),
         field(t('fromTopic'), inp('fromTopic', { placeholder: '{PlantId}/ModbusInMqtt/fromDevice', spellcheck: 'false' })),
@@ -483,6 +546,41 @@ function renderConnect() {
         Object.values(PROFILES).map((p) => h('option', { value: p.id, selected: f.model === p.id ? '' : null }, `${p.name} · ${state.lang === 'pl' ? p.pl : p.en}`)))),
       h('div', { class: 'row end' }, h('button', { class: 'btn primary', type: 'submit', disabled: state.conn === 'connecting', id: 'connect' },
         f.tab === 'code' ? t('redeem') : t('connect')))));
+}
+
+function renderLocalForm(f, inp) {
+  const sel = (key, options, attrs = {}) => h('select', { onchange: (e) => { f[key] = e.target.value; render(); }, ...attrs },
+    options.map(([v, label]) => h('option', { value: v, selected: String(f[key]) === String(v) ? '' : null }, label)));
+  const kinds = [['tcp', 'Modbus TCP'], ['rtutcp', 'Modbus RTU over TCP'], ['solarmanv5', 'Solarman V5 (logger Wi-Fi)'], ['rtu', 'Modbus RTU (USB-RS485)']];
+  const out = [field(t('transport'), sel('localKind', kinds, { id: 'localKind' }))];
+  if (f.localKind === 'rtu') {
+    if (f.ports === null) refreshPorts();
+    const ports = (f.ports || []).map((p) => [p.name, p.description ? `${p.name} · ${p.description}` : p.name]);
+    if (f.localDevice && !ports.some(([n]) => n === f.localDevice)) ports.unshift([f.localDevice, f.localDevice]);
+    out.push(
+      h('div', { class: 'row' }, field(t('serialPort'), sel('localDevice', ports.length ? ports : [['', '—']], { id: 'localDevice' })),
+        h('button', { class: 'btn small', type: 'button', onclick: refreshPorts }, '⟳')),
+      h('div', { class: 'row' },
+        field(t('baud'), sel('localBaud', [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200].map((b) => [b, String(b)]), { id: 'localBaud' })),
+        field(t('parity'), sel('localParity', [['N', 'N'], ['E', 'E'], ['O', 'O']])),
+        field(t('stopBits'), sel('localStop', [[1, '1'], [2, '2']]))),
+      h('p', { class: 'warn' }, t('rtuHint')));
+  } else {
+    out.push(h('div', { class: 'row' },
+      field(t('host'), inp('localHost', { id: 'localHost', placeholder: '192.168.1.50', spellcheck: 'false' })),
+      field(t('port'), inp('localPort', { id: 'localPort', type: 'number', min: 1, max: 65535, placeholder: String(LOCAL_PORTS[f.localKind]) }))));
+    if (f.localKind === 'solarmanv5') {
+      const found = Array.isArray(f.loggers) ? f.loggers : [];
+      out.push(
+        h('div', { class: 'row' }, field(t('loggerSerial'), inp('localSerial', { id: 'localSerial', inputmode: 'numeric', placeholder: '27xxxxxxxx' })),
+          h('button', { class: 'btn small', type: 'button', disabled: f.loggers === 'searching', onclick: findLoggers }, t('findLoggers'))),
+        found.length ? h('div', { class: 'row' }, found.map((l) => h('button', { class: 'btn small', type: 'button',
+          onclick: () => { f.localHost = l.ip; f.localSerial = String(l.serial); render(); } }, `${l.ip} · ${l.serial}`))) : null);
+    }
+    out.push(h('p', { class: 'muted' }, t('lanHint')));
+  }
+  out.push(field(t('slave'), inp('slave', { type: 'number', min: 1, max: 247 })));
+  return out;
 }
 
 function renderToolbar() {
@@ -508,7 +606,7 @@ function renderHeader() {
   const s = state.conn;
   return h('header', null,
     h('h1', null, t('title')),
-    h('span', { class: `pill ${s}`, id: 'connState' }, t('status_' + s), state.form.plantId && s === 'connected' ? ` · ${state.form.plantId}` : '',
+    h('span', { class: `pill ${s}`, id: 'connState' }, t('status_' + s), s === 'connected' ? ` · ${state.target ?? state.form.plantId}` : '',
       state.model ? ` · ${PROFILES[state.model].name}` : '', serial() ? ` · SN ${serial()}` : ''),
     h('span', { class: 'grow' }),
     s === 'connected' || s === 'demo' ? h('button', { class: 'btn small', onclick: disconnect }, t('disconnect')) : null,
