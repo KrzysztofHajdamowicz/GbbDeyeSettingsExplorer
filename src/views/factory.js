@@ -260,6 +260,21 @@ function svg(markup) {
   return d;
 }
 
+// Wires of the home screen, each drawn from its source towards where power
+// goes when the reading is positive: PV, battery (discharge) and grid (buy)
+// towards the inverter in the middle, the inverter towards the load.
+const FLOW_PATHS = { pv: 'M33 17H39V31H44', batt: 'M33 47H39V36H44', grid: 'M67 17H60V31H56', load: 'M56 36H60V47H66' };
+
+// Dots running along a wire in the direction power flows (styles.css
+// .ldots): hidden below 30 W, faster as the power nears the gauge's maximum.
+// Same elements on every refresh, so the 1 s re-render keeps them moving.
+function flowDots(key, kw, max) {
+  const idle = kw === undefined || Math.abs(kw) < 0.03;
+  const frac = idle ? 0 : Math.abs(kw) / max;
+  const cls = idle ? 'idle' : `${kw > 0 ? 'fwd' : 'rev'} ${frac < 0.1 ? 's1' : frac < 0.4 ? 's2' : 's3'}`;
+  return `<path class="ldots ${cls}" d="${FLOW_PATHS[key]}"/>`;
+}
+
 function homeScreen() {
   const kw = (k) => { const v = liveNum(k); return v === undefined ? undefined : v / 1000; };
   const pv = liveNum('pv1P') === undefined ? undefined : ((liveNum('pv1P') || 0) + (liveNum('pv2P') || 0)) / 1000;
@@ -269,7 +284,8 @@ function homeScreen() {
   return h('div', { class: 'lscreen home' },
     h('div', { class: 'lhead' }, h('span', null, when), h('button', { class: 'lgear', onclick: () => go('setup'), 'aria-label': 'System Setup' }, '⚙')),
     svg(`<svg class="lflow" viewBox="0 0 100 60" preserveAspectRatio="none"><g fill="none" stroke="#333" stroke-width="0.5" stroke-dasharray="1 1">
-      <path d="M33 17H39V31H44"/><path d="M33 47H39V36H44"/><path d="M67 17H60V31H56"/><path d="M56 36H60V47H66"/></g></svg>`),
+      ${Object.values(FLOW_PATHS).map((d) => `<path d="${d}"/>`).join('')}</g>
+      ${flowDots('pv', pv, 26)}${flowDots('batt', kw('battP'), 20)}${flowDots('grid', kw('gridP'), 20)}${flowDots('load', kw('loadP'), 20)}</svg>`),
     gauge('pv', 'pv', pv, 26, null, () => go('solar')),
     gauge('grid', 'grid', kw('gridP'), 20, null, () => go('gridinfo')),
     gauge('batt', 'batt', kw('battP'), 20, live('battSoc'), () => go('battinfo')),
