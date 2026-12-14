@@ -5,11 +5,11 @@ import net from 'node:net';
 import http from 'node:http';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-const Aedes = require('aedes');
+const { Aedes } = require('aedes');
 const { WebSocketServer, createWebSocketStream } = require('ws');
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? Number(process.argv[i + 1]) : d; };
-const aedes = Aedes();
+const aedes = await Aedes.createBroker();
 aedes.authenticate = (client, user, pass, cb) => {
   const ok = user === 'TEST1' && pass && pass.toString() === 'test-token' && client.id.endsWith('_TEST1');
   if (!ok) { const e = new Error('auth'); e.returnCode = 4; return cb(e, false); }
