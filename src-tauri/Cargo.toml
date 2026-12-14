@@ -1,0 +1,32 @@
+[package]
+name = "deye-settings"
+version = "0.1.0"
+description = "Remote Deye inverter settings through GbbOptimizer and GbbDongle"
+edition = "2021"
+rust-version = "1.77"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["sync", "time", "macros"] }
+# TLS through rustls with the ring provider only: aws-lc-rs would need
+# cmake and NASM on Windows builders, and two providers in one process make
+# rustls refuse to pick a default.
+rumqttc = { version = "0.25", default-features = false, features = ["use-rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-manual-roots", "json"] }
+
+[dev-dependencies]
+rustls-pki-types = { version = "1", features = ["std"] }
+sha2 = "0.10"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

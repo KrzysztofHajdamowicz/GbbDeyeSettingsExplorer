@@ -1,0 +1,20 @@
+{
+  "name": "gbb-deye-settings-explorer",
+  "private": true,
+  "type": "module",
+  "description": "Remote viewer and editor for Deye LV inverter settings through GbbOptimizer and GbbDongle",
+  "license": "SEE LICENSE IN LICENSE",
+  "scripts": {
+    "build": "node build.mjs",
+    "tauri": "tauri",
+    "dev-broker": "node test/dev-broker.mjs",
+    "fake-dongle": "node test/fake-dongle.mjs",
+    "smoke": "node test/link-smoke.mjs"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2",
+    "aedes": "^0.51.3",
+    "mqtt": "^5.17.0",
+    "ws": "^8.23.2"
+  }
+}

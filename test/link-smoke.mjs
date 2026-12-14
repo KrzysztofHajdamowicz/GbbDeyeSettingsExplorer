@@ -1,0 +1,14 @@
+import { GbbLink } from '../src/gbb-link.js';
+import { readFrame, writeFrame, parseResponse } from '../src/modbus.js';
+const link = new GbbLink({ url: 'ws://127.0.0.1:9001', plantId: 'TEST1', plantToken: 'test-token' });
+await link.connect();
+const frames = [readFrame(1, 98, 33), readFrame(1, 588, 1)];
+let r = await link.send(frames);
+console.log(r.map((x) => (x.error ? x.error : parseResponse(x.request, x.response).values.slice(0, 6))));
+r = await link.send([writeFrame(1, 108, [200]), readFrame(1, 108, 1), writeFrame(1, 600, [1]), readFrame(1, 1, 1)]);
+console.log(r.map((x) => (x.response ? parseResponse(x.request, x.response) : x.error || 'not run')));
+const bad = new GbbLink({ url: 'ws://127.0.0.1:9001', plantId: 'TEST1', plantToken: 'nope' });
+await bad.connect().catch((e) => console.log('bad login ->', e.message));
+const nows = new GbbLink({ url: 'ws://127.0.0.1:9', plantId: 'TEST1', plantToken: 'x' });
+await nows.connect().catch((e) => console.log('no ws ->', e.message));
+link.close();

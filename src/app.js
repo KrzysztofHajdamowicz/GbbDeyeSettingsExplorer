@@ -1,0 +1,370 @@
+// App state, the read/write workflows and the page shell (connection form,
+// toolbar, event log). The two views render the settings from here.
+
+import { readFrame, writeFrame, parseResponse, planReads, planWrites } from './modbus.js';
+import { fromRaw, toRaw, validate, format, regsOf } from './codec.js';
+import { SETTINGS, LIVE, IDENTITY } from './settings-map.js';
+import { GbbLink } from './gbb-link.js';
+import { DemoLink } from './demo-link.js';
+import { brokerFor, wsUrl, WS_URL_TEMPLATE, BROKER_URL_RE, NATIVE, normalizeCode, redeemCode, PLANT_ID_RE } from './connection.js';
+import { STRINGS, LOG } from './i18n.js';
+import { renderModern } from './views/modern.js';
+import { renderFactory } from './views/factory.js';
+
+const LINES_PER_REQUEST = 8;
+const store = (() => { try { return window.localStorage; } catch { return null; } })();
+const saved = (k, d) => { try { return JSON.parse(store.getItem('deyeSettings.' + k)) ?? d; } catch { return d; } };
+const keep = (k, v) => { try { store.setItem('deyeSettings.' + k, JSON.stringify(v)); } catch {} };
+
+export const state = {
+  lang: saved('lang', navigator.language?.startsWith('pl') ? 'pl' : 'en'),
+  view: saved('view', 'modern'),
+  conn: 'disconnected', // disconnected | connecting | connected | demo
+  link: null,
+  raw: {}, // register -> last word read from the inverter
+  edits: {}, // setting id -> value typed but not written
+  readAt: null,
+  busy: false,
+  log: [],
+  logOpen: saved('logOpen', false),
+  form: {
+    tab: 'token', plantId: saved('plantId', ''), host: saved('host', ''), token: saved('token', ''), remember: Boolean(saved('token', '')),
+    wsTemplate: saved(NATIVE ? 'brokerUrl' : 'wsTemplate', WS_URL_TEMPLATE), toTopic: saved('toTopic', ''), fromTopic: saved('fromTopic', ''), slave: saved('slave', 1), code: '',
+  },
+};
+
+export const t = (k) => STRINGS[state.lang][k] ?? k;
+const L = () => LOG[state.lang];
+export const byId = Object.fromEntries(SETTINGS.map((s) => [s.id, s]));
+
+// ---- values -----------------------------------------------------------------
+
+export function current(id) { return fromRaw(byId[id], state.raw); }
+export function value(id) { return id in state.edits ? state.edits[id] : current(id); }
+export function values() { return Object.fromEntries(SETTINGS.map((s) => [s.id, value(s.id)])); }
+export function visible(s) { return !s.when || s.when(values()); }
+export function isDirty(id) { return id in state.edits; }
+export function errorOf(id) { return id in state.edits ? validate(byId[id], state.edits[id]) : null; }
+export function live(key) { const f = LIVE[key]; return format(f, fromRaw(f, state.raw)); }
+export function liveNum(key) { return fromRaw(LIVE[key], state.raw); }
+
+export function setEdit(id, v) {
+  const s = byId[id];
+  const cur = current(id);
+  const norm = s.kind === 'num' && v !== '' && Number.isFinite(Number(v)) ? Number(v) : v;
+  if (cur !== undefined && String(norm) === String(cur)) delete state.edits[id];
+  else state.edits[id] = norm;
+  render();
+}
+
+export function revert(ids) {
+  for (const id of ids || Object.keys(state.edits)) delete state.edits[id];
+  render();
+}
+
+export function serial() { return IDENTITY.serial.decode(state.raw); }
+
+// ---- log --------------------------------------------------------------------
+
+export function log(text, level = 'info') {
+  state.log.push({ at: new Date(), text, level });
+  if (state.log.length > 2000) state.log.splice(0, state.log.length - 2000);
+  renderLog();
+}
+
+// ---- requests ---------------------------------------------------------------
+
+async function sendFrames(frames) {
+  const out = [];
+  for (let i = 0; i < frames.length; i += LINES_PER_REQUEST) out.push(...(await state.link.send(frames.slice(i, i + LINES_PER_REQUEST))));
+  return out;
+}
+
+function absorbReads(results, blocks, settingRegs, verbose) {
+  let n = 0;
+  results.forEach((r, i) => {
+    const b = blocks[i];
+    if (!r.response) return log(L().lineError(`${b.start}–${b.start + b.count - 1}`, r.error || 'not executed'), 'err');
+    const p = parseResponse(r.request, r.response);
+    if (!p.ok) return log(L().lineError(`${b.start}–${b.start + b.count - 1}`, p.error), 'err');
+    p.values.forEach((v, k) => {
+      const reg = b.start + k;
+      state.raw[reg] = v;
+      n++;
+      if (verbose && settingRegs.has(reg)) log(L().read(reg, v), 'ok');
+    });
+  });
+  return n;
+}
+
+async function withBusy(fn) {
+  if (state.busy || !state.link) return;
+  state.busy = true;
+  render();
+  try { await fn(); } catch (e) { log(L().requestFail(e.message), 'err'); }
+  state.busy = false;
+  render();
+}
+
+const settingRegs = () => new Set(SETTINGS.flatMap(regsOf));
+const liveRegs = () => [...Object.values(LIVE).flatMap(regsOf), ...IDENTITY.serial.regs, IDENTITY.deviceType.reg];
+
+export function readAll() {
+  return withBusy(async () => {
+    const sregs = settingRegs();
+    const sBlocks = planReads([...sregs]);
+    const lBlocks = planReads(liveRegs());
+    for (const b of sBlocks) log(L().queuedRead(b.start, b.start + b.count - 1));
+    const slave = Number(state.form.slave) || 1;
+    const blocks = [...sBlocks, ...lBlocks];
+    const res = await sendFrames(blocks.map((b) => readFrame(slave, b.start, b.count)));
+    absorbReads(res.slice(0, sBlocks.length), sBlocks, sregs, true);
+    const n = absorbReads(res.slice(sBlocks.length), lBlocks, sregs, false);
+    log(L().liveRead(n), 'ok');
+    // Edits that now equal the inverter's value are no longer changes.
+    for (const id of Object.keys(state.edits)) if (String(state.edits[id]) === String(current(id))) delete state.edits[id];
+    state.readAt = new Date();
+  });
+}
+
+export function refreshLive() {
+  return withBusy(async () => {
+    const blocks = planReads(liveRegs());
+    const res = await sendFrames(blocks.map((b) => readFrame(Number(state.form.slave) || 1, b.start, b.count)));
+    log(L().liveRead(absorbReads(res, blocks, new Set(), false)), 'ok');
+  });
+}
+
+// Register words the edits of `ids` produce, applied in order so that
+// fields sharing a register (bytes, bits) combine.
+export function plannedChanges(ids) {
+  const work = { ...state.raw };
+  const touched = new Set();
+  for (const id of ids) {
+    const s = byId[id];
+    if (s.readonly || !visible(s)) continue;
+    for (const r of regsOf(s)) if (state.raw[r] === undefined) throw new Error(t('notRead'));
+    const err = validate(s, state.edits[id]);
+    if (err) throw new Error(`${s.label}: ${err}`);
+    for (const [r, w] of Object.entries(toRaw(s, state.edits[id], work))) { work[r] = w; touched.add(Number(r)); }
+  }
+  const changes = {};
+  for (const r of touched) if (work[r] !== state.raw[r] || byId[ids.find((id) => regsOf(byId[id]).includes(r))]?.kind === 'bool2') changes[r] = work[r];
+  return changes;
+}
+
+export function save(ids) {
+  ids = (ids || Object.keys(state.edits)).filter((id) => id in state.edits && !byId[id].readonly && visible(byId[id]));
+  if (!ids.length) return log(t('nothing'));
+  let changes;
+  try { changes = plannedChanges(ids); } catch (e) { return log(e.message, 'err'); }
+  const rows = ids.map((id) => {
+    const s = byId[id];
+    return `${state.lang === 'pl' ? s.pl : s.label}: ${format(s, current(id))} → ${format(s, state.edits[id])}`;
+  });
+  const regRows = Object.entries(changes).map(([r, w]) => `${r}=${w}`);
+  return confirmDialog(rows, regRows).then((ok) => ok && withBusy(async () => {
+    const slave = Number(state.form.slave) || 1;
+    const runs = planWrites(changes);
+    for (const [r, w] of Object.entries(changes)) log(L().queuedWrite(r, w));
+    const readBlocks = planReads(Object.keys(changes).map(Number));
+    const frames = [...runs.map((r) => writeFrame(slave, r.start, r.values)), ...readBlocks.map((b) => readFrame(slave, b.start, b.count))];
+    const res = await sendFrames(frames);
+    res.slice(0, runs.length).forEach((r, i) => {
+      const run = runs[i];
+      const span = run.values.length > 1 ? `${run.start}–${run.start + run.values.length - 1}` : run.start;
+      if (!r.response) return log(L().lineError(span, r.error || 'not executed'), 'err');
+      const p = parseResponse(r.request, r.response);
+      if (!p.ok) return log(L().lineError(span, p.error), 'err');
+      run.values.forEach((v, k) => log(L().written(run.start + k, v), 'ok'));
+    });
+    absorbReads(res.slice(runs.length), readBlocks, new Set(Object.keys(changes).map(Number)), true);
+    for (const id of ids) {
+      const want = state.edits[id];
+      const got = current(id);
+      if (String(want) === String(got)) delete state.edits[id];
+      else for (const r of regsOf(byId[id])) if (r in changes) log(L().mismatch(r, changes[r], state.raw[r]), 'warn');
+    }
+  }));
+}
+
+// ---- connection ---------------------------------------------------------------
+
+function persistForm() {
+  const f = state.form;
+  keep('plantId', f.plantId); keep('host', f.host); keep(NATIVE ? 'brokerUrl' : 'wsTemplate', f.wsTemplate); keep('slave', f.slave);
+  keep('toTopic', f.toTopic); keep('fromTopic', f.fromTopic);
+  keep('token', f.remember ? f.token : '');
+}
+
+export async function connect() {
+  const f = state.form;
+  if (f.tab === 'demo') {
+    state.link = new DemoLink();
+    await state.link.connect();
+    state.conn = 'demo';
+    log(L().demo, 'ok');
+    render();
+    return readAll();
+  }
+  if (f.tab === 'code') {
+    const code = normalizeCode(f.code);
+    f.code = '';
+    const r = await redeemCode(code ?? '');
+    if (r.status !== 'ok') { log(L().pairFail(r.status), 'err'); return render(); }
+    Object.assign(f, { plantId: r.plantId, token: r.plantToken, host: r.host, tab: 'token' });
+    log(L().paired(r.plantName, r.plantId, r.host), 'ok');
+  }
+  if (!PLANT_ID_RE.test(f.plantId) || !f.token) return log(`${t('plantId')} / ${t('plantToken')}?`, 'err');
+  const host = f.host || brokerFor(f.plantId);
+  const url = BROKER_URL_RE.test(f.host) ? f.host : wsUrl(f.wsTemplate, host);
+  state.conn = 'connecting';
+  persistForm();
+  render();
+  const link = new GbbLink({ url, plantId: f.plantId, plantToken: f.token, toTopic: f.toTopic || undefined, fromTopic: f.fromTopic || undefined });
+  link.onlost = (why) => { state.conn = 'disconnected'; state.link = null; log(L().lost(why), 'err'); render(); };
+  try {
+    await link.connect();
+  } catch (e) {
+    state.conn = 'disconnected';
+    log(L().connectFail(e.message), 'err');
+    return render();
+  }
+  state.link = link;
+  state.conn = 'connected';
+  log(L().connected(f.plantId, url.replace(/^[a-z]+:\/\//, '').split('/')[0]), 'ok');
+  render();
+  return readAll();
+}
+
+export function disconnect() {
+  if (state.link) state.link.close();
+  state.link = null;
+  state.conn = 'disconnected';
+  state.raw = {};
+  state.edits = {};
+  state.readAt = null;
+  if (!state.form.remember) state.form.token = '';
+  render();
+}
+
+// ---- DOM ----------------------------------------------------------------------
+
+export function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'class') el.className = v;
+    else if (k === 'value') el.value = v;
+    else if (k === 'checked') el.checked = Boolean(v);
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of kids.flat(Infinity)) if (c != null && c !== false) el.append(c instanceof Node ? c : String(c));
+  return el;
+}
+
+let confirmResolve = null;
+function confirmDialog(rows, regs) {
+  const dlg = document.getElementById('confirm');
+  dlg.replaceChildren(
+    h('h2', null, t('confirmTitle')),
+    h('ul', null, rows.map((r) => h('li', null, r))),
+    h('p', { class: 'muted' }, t('confirmBody'), ' ', h('code', null, regs.join(', '))),
+    h('div', { class: 'row end' },
+      h('button', { class: 'btn', onclick: () => close(false) }, t('cancel')),
+      h('button', { class: 'btn primary', id: 'confirm-ok', onclick: () => close(true) }, t('write'))),
+  );
+  const close = (v) => { dlg.close(); confirmResolve?.(v); confirmResolve = null; };
+  dlg.onclose = () => { confirmResolve?.(false); confirmResolve = null; };
+  dlg.showModal();
+  return new Promise((r) => { confirmResolve = r; });
+}
+
+function field(label, input) { return h('label', { class: 'field' }, h('span', null, label), input); }
+
+function renderConnect() {
+  const f = state.form;
+  const tab = (id, label) => h('button', { class: 'tab' + (f.tab === id ? ' on' : ''), onclick: () => { f.tab = id; render(); } }, label);
+  const inp = (key, attrs = {}) => h('input', { value: f[key], oninput: (e) => { f[key] = e.target.value; if (key === 'plantId') render(true); }, ...attrs });
+  const derived = f.plantId ? brokerFor(f.plantId) : '';
+  const body = {
+    token: [
+      field(t('plantId'), inp('plantId', { autocomplete: 'username', spellcheck: 'false', id: 'plantId' })),
+      field(t('plantToken'), inp('token', { type: 'password', autocomplete: 'current-password', id: 'plantToken' })),
+      field(t('broker'), inp('host', { placeholder: derived || 'gbboptimizerN-mqtt.gbbsoft.pl', spellcheck: 'false', id: 'host' })),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: f.remember, onchange: (e) => { f.remember = e.target.checked; render(); } }), t('remember')),
+      f.remember ? h('p', { class: 'warn' }, t('rememberWarn')) : null,
+    ],
+    code: [
+      field(t('code'), inp('code', { placeholder: 'J-EEH7-ABCD', spellcheck: 'false', autocomplete: 'off', id: 'pairCode' })),
+      h('p', { class: 'warn' }, t('codeHint')),
+    ],
+    demo: [h('p', { class: 'muted' }, t('demoHint'))],
+  }[f.tab];
+  return h('section', { class: 'card connect' },
+    h('div', { class: 'tabs' }, tab('token', t('tabToken')), tab('code', t('tabCode')), tab('demo', t('tabDemo'))),
+    h('form', { onsubmit: (e) => { e.preventDefault(); connect(); } },
+      body,
+      f.tab !== 'demo' ? h('details', { class: 'adv' }, h('summary', null, t('advanced')),
+        field(t(NATIVE ? 'brokerUrl' : 'wsUrl'), inp('wsTemplate', { spellcheck: 'false' })),
+        field(t('toTopic'), inp('toTopic', { placeholder: '{PlantId}/ModbusInMqtt/toDevice', spellcheck: 'false' })),
+        field(t('fromTopic'), inp('fromTopic', { placeholder: '{PlantId}/ModbusInMqtt/fromDevice', spellcheck: 'false' })),
+        field(t('slave'), inp('slave', { type: 'number', min: 1, max: 247 }))) : null,
+      h('div', { class: 'row end' }, h('button', { class: 'btn primary', type: 'submit', disabled: state.conn === 'connecting', id: 'connect' },
+        f.tab === 'code' ? t('redeem') : t('connect')))));
+}
+
+function renderToolbar() {
+  const n = Object.keys(state.edits).length;
+  const online = state.conn === 'connected' || state.conn === 'demo';
+  const when = state.readAt ? `${t('lastRead')} ${state.readAt.toLocaleTimeString()}` : t('never');
+  return h('div', { class: 'toolbar' },
+    h('button', { class: 'btn big', id: 'readAll', disabled: !online || state.busy, onclick: readAll }, t('readAll')),
+    h('button', { class: 'btn big primary', id: 'saveAll', disabled: !online || state.busy || !n, onclick: () => save() }, t('saveAll'), n ? h('span', { class: 'badge' }, n) : null),
+    h('button', { class: 'btn', disabled: !n, onclick: () => revert() }, t('discard')),
+    h('button', { class: 'btn', disabled: !online || state.busy, onclick: refreshLive }, t('refreshLive')),
+    h('span', { class: 'muted grow' }, state.busy ? t('busy') : when),
+    h('div', { class: 'seg' },
+      h('button', { class: state.view === 'modern' ? 'on' : '', onclick: () => { state.view = 'modern'; keep('view', 'modern'); render(); } }, t('modern')),
+      h('button', { class: state.view === 'factory' ? 'on' : '', onclick: () => { state.view = 'factory'; keep('view', 'factory'); render(); } }, t('factory'))));
+}
+
+function renderHeader() {
+  const s = state.conn;
+  return h('header', null,
+    h('h1', null, t('title')),
+    h('span', { class: `pill ${s}`, id: 'connState' }, t('status_' + s), state.form.plantId && s === 'connected' ? ` · ${state.form.plantId}` : '',
+      serial() ? ` · SN ${serial()}` : ''),
+    h('span', { class: 'grow' }),
+    s === 'connected' || s === 'demo' ? h('button', { class: 'btn small', onclick: disconnect }, t('disconnect')) : null,
+    h('button', { class: 'btn small', onclick: () => { state.lang = state.lang === 'pl' ? 'en' : 'pl'; keep('lang', state.lang); render(); } }, state.lang === 'pl' ? 'EN' : 'PL'));
+}
+
+function renderLog() {
+  const box = document.getElementById('log');
+  if (!box) return;
+  const list = h('ol', { class: 'loglist' }, state.log.slice(-500).map((e) =>
+    h('li', { class: e.level }, h('time', null, e.at.toLocaleTimeString()), ' ', e.text)));
+  box.replaceChildren(
+    h('details', { open: state.logOpen, ontoggle: (e) => { state.logOpen = e.target.open; keep('logOpen', state.logOpen); } },
+      h('summary', null, `${t('log')} (${state.log.length})`),
+      h('div', { class: 'row end' },
+        h('button', { class: 'btn small', onclick: () => navigator.clipboard?.writeText(state.log.map((e) => `${e.at.toISOString()} ${e.text}`).join('\n')) }, t('copy')),
+        h('button', { class: 'btn small', onclick: () => { state.log = []; renderLog(); } }, t('clear'))),
+      list));
+  list.scrollTop = list.scrollHeight;
+}
+
+export function render(soft) {
+  if (soft) return; // typing into the form: keep focus, nothing else depends on it
+  const root = document.getElementById('app');
+  const online = state.conn === 'connected' || state.conn === 'demo';
+  const view = h('main', { id: 'view' });
+  root.replaceChildren(renderHeader(), online ? renderToolbar() : renderConnect(), online ? view : null);
+  if (online) (state.view === 'factory' ? renderFactory : renderModern)(view);
+  renderLog();
+}
+
+window.addEventListener('beforeunload', (e) => { if (Object.keys(state.edits).length || state.busy) e.preventDefault(); });
+render();
