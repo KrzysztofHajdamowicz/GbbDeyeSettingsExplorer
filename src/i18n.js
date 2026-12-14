@@ -4,7 +4,7 @@
 export const STRINGS = {
   pl: {
     title: 'Deye — zdalne ustawienia', readAll: 'POBIERZ WSZYSTKO', saveAll: 'ZAPISZ WSZYSTKO', discard: 'Odrzuć zmiany',
-    refreshLive: 'Odśwież odczyty', modern: 'Widok nowoczesny', factory: 'Widok fabryczny', connect: 'Połącz', disconnect: 'Rozłącz',
+    refreshLive: 'Odśwież odczyty', autoRefresh: 'Odświeżaj co 1 s', autoRefreshHint: 'Ekrany pomiarów widoku fabrycznego czytają co sekundę tylko swoje rejestry. Wstrzymane, gdy okno jest ukryte albo GbbOptimizer czeka na odpowiedź falownika.', modern: 'Widok nowoczesny', factory: 'Widok fabryczny', connect: 'Połącz', disconnect: 'Rozłącz',
     tabToken: 'Plant Id i token', tabCode: 'Kod parowania', tabDemo: 'Demo', plantId: 'Plant Id', plantToken: 'Plant Token',
     broker: 'Serwer MQTT', wsUrl: 'Adres WebSocket', brokerUrl: 'Adres brokera', advanced: 'Zaawansowane', slave: 'Adres Modbus falownika', toTopic: 'Temat zapytań', fromTopic: 'Temat odpowiedzi',
     remember: 'Zapamiętaj token w pęku kluczy systemu', forget: 'Usuń zapisany token', tokenStored: 'zapisany w pęku kluczy (zostaw puste)', forgetOnConnect: 'Bez zaznaczenia zapisany token zostanie usunięty po połączeniu.',
@@ -22,7 +22,7 @@ export const STRINGS = {
   },
   en: {
     title: 'Deye — remote settings', readAll: 'READ ALL', saveAll: 'SAVE ALL', discard: 'Discard changes',
-    refreshLive: 'Refresh readings', modern: 'Modern view', factory: 'Factory view', connect: 'Connect', disconnect: 'Disconnect',
+    refreshLive: 'Refresh readings', autoRefresh: 'Refresh every 1 s', autoRefreshHint: 'The factory view\'s reading screens re-read only their own registers every second. Paused while the window is hidden or a GbbOptimizer request awaits the inverter\'s answer.', modern: 'Modern view', factory: 'Factory view', connect: 'Connect', disconnect: 'Disconnect',
     tabToken: 'Plant Id and token', tabCode: 'Pairing code', tabDemo: 'Demo', plantId: 'Plant Id', plantToken: 'Plant Token',
     broker: 'MQTT server', wsUrl: 'WebSocket URL', brokerUrl: 'Broker URL', advanced: 'Advanced', slave: 'Inverter Modbus address', toTopic: 'Request topic', fromTopic: 'Response topic',
     remember: 'Remember the token in the system keychain', forget: 'Remove the stored token', tokenStored: 'stored in the keychain (leave empty)', forgetOnConnect: 'Unticked, the stored token is removed after connecting.',
@@ -48,6 +48,8 @@ export const LOG = {
     read: (r, v) => `Pobrano rejestr ${r}=${v}`,
     queuedRead: (a, b) => (a === b ? `Zlecono odczyt rejestru ${a}` : `Zlecono odczyt rejestrów ${a}–${b}`),
     liveRead: (n) => `Pobrano odczyty bieżące (${n} rejestrów)`,
+    pollFail: (w) => `Odświeżanie co 1 s: ${w}. Ponawiam co 5 s, kolejne takie błędy nie trafią do logu.`,
+    pollOk: 'Odświeżanie co 1 s znów działa',
     mismatch: (r, want, got) => `Rejestr ${r}: wysłano ${want}, falownik ma ${got}. Wartość odrzucona albo poprawiona przez falownik.`,
     lineError: (r, e) => `Rejestr ${r}: ${e}`,
     connected: (p, h) => `Połączono z ${h} jako plant ${p}`,
@@ -71,6 +73,8 @@ export const LOG = {
     read: (r, v) => `Read register ${r}=${v}`,
     queuedRead: (a, b) => (a === b ? `Read queued: register ${a}` : `Read queued: registers ${a}–${b}`),
     liveRead: (n) => `Live readings received (${n} registers)`,
+    pollFail: (w) => `1 s refresh: ${w}. Retrying every 5 s; repeats of this error are not logged.`,
+    pollOk: '1 s refresh works again',
     mismatch: (r, want, got) => `Register ${r}: sent ${want}, inverter holds ${got}. The value was rejected or adjusted by the inverter.`,
     lineError: (r, e) => `Register ${r}: ${e}`,
     connected: (p, h) => `Connected to ${h} as plant ${p}`,

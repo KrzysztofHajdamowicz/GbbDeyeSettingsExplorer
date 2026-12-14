@@ -9,7 +9,7 @@ import { DemoLink } from './demo-link.js';
 import { brokerFor, wsUrl, WS_URL_TEMPLATE, BROKER_URL_RE, NATIVE, normalizeCode, redeemCode, PLANT_ID_RE } from './connection.js';
 import { STRINGS, LOG } from './i18n.js';
 import { renderModern } from './views/modern.js';
-import { renderFactory } from './views/factory.js';
+import { renderFactory, buildFactory, factoryPoll } from './views/factory.js';
 
 const LINES_PER_REQUEST = 8;
 const store = (() => { try { return window.localStorage; } catch { return null; } })();
@@ -27,6 +27,7 @@ export const state = {
   busy: false,
   log: [],
   logOpen: saved('logOpen', false),
+  autoRefresh: saved('autoRefresh', true),
   form: {
     tab: 'token', plantId: saved('plantId', ''), host: saved('host', ''), token: '', remember: false, stored: false,
     wsTemplate: saved(NATIVE ? 'brokerUrl' : 'wsTemplate', WS_URL_TEMPLATE), toTopic: saved('toTopic', ''), fromTopic: saved('fromTopic', ''), slave: saved('slave', 1), code: '',
@@ -84,13 +85,13 @@ async function sendFrames(frames) {
   return out;
 }
 
-function absorbReads(results, blocks, settingRegs, verbose) {
+function absorbReads(results, blocks, settingRegs, verbose, onError = (m) => log(m, 'err')) {
   let n = 0;
   results.forEach((r, i) => {
     const b = blocks[i];
-    if (!r.response) return log(L().lineError(`${b.start}–${b.start + b.count - 1}`, r.error || 'not executed'), 'err');
+    if (!r.response) return onError(L().lineError(`${b.start}–${b.start + b.count - 1}`, r.error || 'not executed'));
     const p = parseResponse(r.request, r.response);
-    if (!p.ok) return log(L().lineError(`${b.start}–${b.start + b.count - 1}`, p.error), 'err');
+    if (!p.ok) return onError(L().lineError(`${b.start}–${b.start + b.count - 1}`, p.error));
     p.values.forEach((v, k) => {
       const reg = b.start + k;
       state.raw[reg] = v;
@@ -137,6 +138,76 @@ export function refreshLive() {
     const res = await sendFrames(blocks.map((b) => readFrame(Number(state.form.slave) || 1, b.start, b.count)));
     log(L().liveRead(absorbReads(res, blocks, new Set(), false)), 'ok');
   });
+}
+
+// ---- 1 s refresh of the factory view's reading screens -------------------------
+// One read at a time, the next one a second after the previous answer. Skipped
+// while another request runs, a dialog is open, the window is hidden, or the
+// cloud has a request out (GbbLink.cloudActive), and the log gets only the
+// first of a run of identical errors.
+
+const POLL_MS = 1000;
+const CLOCK_EVERY = 30; // the home screen's clock (regs 62-64) every 30th read
+let pollTimer = null;
+let pollTicks = 0;
+let pollErr = null;
+
+function schedulePoll(ms = POLL_MS) {
+  clearTimeout(pollTimer);
+  pollTimer = setTimeout(pollOnce, ms);
+}
+
+async function pollOnce() {
+  const link = state.link;
+  if (!link) return; // connect() starts it again
+  const { screen, keys } = state.view === 'factory' ? factoryPoll() : {};
+  if (!keys || !state.autoRefresh || state.busy || document.hidden || document.getElementById('confirm')?.open || link.cloudActive?.()) return schedulePoll();
+  const regs = keys.flatMap((k) => regsOf(LIVE[k]));
+  if (screen === 'home' && pollTicks++ % CLOCK_EVERY === 0) regs.push(62, 63, 64);
+  // Wider gaps than readAll: fewer lines per request, a few unused words read.
+  const blocks = planReads(regs, 60, 24);
+  let next = POLL_MS;
+  try {
+    const res = await link.send(blocks.map((b) => readFrame(Number(state.form.slave) || 1, b.start, b.count)));
+    if (state.link !== link) return;
+    let err = null;
+    absorbReads(res, blocks, new Set(), false, (m) => { err ??= m; });
+    if (err) throw new Error(err);
+    if (pollErr) log(L().pollOk, 'ok');
+    pollErr = null;
+    state.readAt = new Date();
+  } catch (e) {
+    if (state.link !== link) return;
+    if (pollErr !== e.message) log(L().pollFail(e.message), 'err');
+    pollErr = e.message;
+    next = 5000;
+  }
+  refreshInPlace();
+  schedulePoll(next);
+}
+
+// Diffs a fresh factory tree into the page instead of replacing it, so a click
+// that straddles a refresh still lands. Listeners stay with the old nodes; the
+// reading screens' handlers don't depend on the values shown.
+function refreshInPlace() {
+  const view = document.getElementById('view');
+  if (state.view !== 'factory' || !view?.firstChild) return;
+  morph(view.firstChild, buildFactory());
+  const at = document.getElementById('readAt');
+  if (at && state.readAt) at.textContent = `${t('lastRead')} ${state.readAt.toLocaleTimeString()}`;
+}
+
+function morph(a, b) {
+  if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName) return a.replaceWith(b);
+  if (a.nodeType === Node.TEXT_NODE) { if (a.data !== b.data) a.data = b.data; return; }
+  if (a.nodeType !== Node.ELEMENT_NODE) return;
+  for (const { name, value } of [...b.attributes]) if (a.getAttribute(name) !== value) a.setAttribute(name, value);
+  for (const { name } of [...a.attributes]) if (!b.hasAttribute(name)) a.removeAttribute(name);
+  if (a.style.cssText !== b.style.cssText) a.style.cssText = b.style.cssText;
+  if ('disabled' in a) a.disabled = b.disabled;
+  const ac = [...a.childNodes], bc = [...b.childNodes];
+  if (ac.length !== bc.length) return a.replaceChildren(...bc);
+  ac.forEach((c, i) => morph(c, bc[i]));
 }
 
 // Register words the edits of `ids` produce, applied in order so that
@@ -208,7 +279,8 @@ export async function connect() {
     state.conn = 'demo';
     log(L().demo, 'ok');
     render();
-    return readAll();
+    await readAll();
+    return schedulePoll();
   }
   if (f.tab === 'code') {
     const code = normalizeCode(f.code);
@@ -244,10 +316,13 @@ export async function connect() {
   f.stored = NATIVE && f.remember && !link.storeError;
   f.token = '';
   render();
-  return readAll();
+  await readAll();
+  return schedulePoll();
 }
 
 export function disconnect() {
+  clearTimeout(pollTimer);
+  pollErr = null;
   if (state.link) state.link.close();
   state.link = null;
   state.conn = 'disconnected';
@@ -366,7 +441,10 @@ function renderToolbar() {
     h('button', { class: 'btn big primary', id: 'saveAll', disabled: !online || state.busy || !n, onclick: () => save() }, t('saveAll'), n ? h('span', { class: 'badge' }, n) : null),
     h('button', { class: 'btn', disabled: !n, onclick: () => revert() }, t('discard')),
     h('button', { class: 'btn', disabled: !online || state.busy, onclick: refreshLive }, t('refreshLive')),
-    h('span', { class: 'muted grow' }, state.busy ? t('busy') : when),
+    state.view === 'factory' ? h('label', { class: 'chk', title: t('autoRefreshHint') },
+      h('input', { type: 'checkbox', id: 'autoRefresh', checked: state.autoRefresh, onchange: (e) => { state.autoRefresh = e.target.checked; keep('autoRefresh', state.autoRefresh); } }),
+      ' ', t('autoRefresh')) : null,
+    h('span', { class: 'muted grow', id: 'readAt' }, state.busy ? t('busy') : when),
     h('div', { class: 'seg' },
       h('button', { class: state.view === 'modern' ? 'on' : '', onclick: () => { state.view = 'modern'; keep('view', 'modern'); render(); } }, t('modern')),
       h('button', { class: state.view === 'factory' ? 'on' : '', onclick: () => { state.view = 'factory'; keep('view', 'factory'); render(); } }, t('factory'))));

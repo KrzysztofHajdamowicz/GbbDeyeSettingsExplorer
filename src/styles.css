@@ -147,3 +147,4 @@ button.lon { background: none; cursor: pointer; padding: 0; }
 .phys i { width: 34px; height: 34px; border-radius: 50%; background: radial-gradient(#8a8e94, #50545a); box-shadow: inset 0 2px 3px rgba(255,255,255,.3); }
 .lcdhint { text-align: center; font-size: 13px; }
 @media (max-width: 640px) { .cards { grid-template-columns: 1fr; } .srow { grid-template-columns: 1fr; } .sact { justify-content: flex-start; } .bezel { padding: 6px 8px 10px; } }
+.toolbar .chk { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; white-space: nowrap; cursor: pointer; }

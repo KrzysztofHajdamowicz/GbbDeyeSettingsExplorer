@@ -9,6 +9,9 @@
 //
 // One request at a time: the dongle holds a single pending request and a
 // newer one replaces a queued one, so the app never has two in flight.
+// The link also watches toDevice: while a GbbOptimizer request is waiting
+// for its answer, cloudActive() is true and periodic reads hold back, so a
+// read never lands in the slot the cloud's request is queued in.
 
 import { MqttWs } from './mqtt-ws.js';
 import { MqttTauri } from './mqtt-tauri.js';
@@ -29,6 +32,12 @@ export class GbbLink {
     this.pending = null; // { id, resolve, reject, timer }
     this.queue = Promise.resolve();
     this.onlost = null;
+    this.mine = new Set(); // OrderIds this app sent, to tell them from the cloud's
+    this.cloud = null; // { id, at } of the cloud request seen on toDevice and not answered yet
+  }
+
+  cloudActive() {
+    return Boolean(this.cloud && Date.now() - this.cloud.at < 60000);
   }
 
   topics() {
@@ -54,6 +63,8 @@ export class GbbLink {
     await this.mqtt.connect();
     this.storeError = this.mqtt.storeError || null;
     await this.mqtt.subscribe(this.topics().from, 1);
+    // Optional: without it periodic reads just lose the guard above.
+    await this.mqtt.subscribe(this.topics().to, 1).catch(() => {});
   }
 
   close() {
@@ -69,10 +80,17 @@ export class GbbLink {
   }
 
   onMessage(topic, payload) {
-    if (topic !== this.topics().from || !this.pending) return;
+    const { to, from } = this.topics();
+    if (topic !== from && topic !== to) return;
     let msg;
     try { msg = JSON.parse(utf8.decode(payload)); } catch { return; }
-    if (!msg || msg.OrderId !== this.pending.id) return;
+    if (!msg || typeof msg.OrderId !== 'string') return;
+    if (topic === to) {
+      if (!this.mine.has(msg.OrderId)) this.cloud = { id: msg.OrderId, at: Date.now() };
+      return;
+    }
+    if (this.cloud && msg.OrderId === this.cloud.id) this.cloud = null;
+    if (!this.pending || msg.OrderId !== this.pending.id) return;
     const p = this.pending;
     this.pending = null;
     clearTimeout(p.timer);
@@ -84,6 +102,8 @@ export class GbbLink {
   send(frames) {
     const run = async () => {
       const id = orderId();
+      this.mine.add(id);
+      if (this.mine.size > 50) this.mine.delete(this.mine.values().next().value);
       const now = Math.floor(Date.now() / 1000);
       const header = { OrderId: id, SendLastLog: 0, Lines: frames.map((m, i) => ({ LineNo: i, Timestamp: now, Modbus: m })) };
       const writes = frames.filter((f) => parseInt(f.substr(2, 2), 16) >= 5).length;

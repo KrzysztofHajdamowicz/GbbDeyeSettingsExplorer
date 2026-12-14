@@ -334,6 +334,20 @@ const SCREENS = {
     lbl(`L3:${live('loadV3')}`), lbl(`P3: ${live('loadP3')}`))),
 };
 
+// LIVE keys each read-only screen shows; app.js re-reads only these every second.
+const POLL = {
+  home: ['runState', 'pv1P', 'pv2P', 'gridP', 'battP', 'battSoc', 'loadP'],
+  solar: ['pv1V', 'pv1I', 'pv1P', 'pv2V', 'pv2I', 'pv2P', 'pvToday', 'pvTotal'],
+  battinfo: ['battP', 'battSoc', 'battV', 'battI', 'battTemp'],
+  gridinfo: ['gridP', 'gridHz', 'ct1', 'ct2', 'ct3', 'ld1', 'ld2', 'ld3', 'gridV1', 'gridV2', 'gridV3', 'buyToday', 'buyTotal', 'sellToday', 'sellTotal'],
+  loadinfo: ['loadP', 'loadToday', 'loadTotal', 'loadV1', 'loadV2', 'loadV3', 'loadP1', 'loadP2', 'loadP3'],
+  detail: ['loadP', 'loadV1', 'loadV2', 'loadV3', 'loadP1', 'loadP2', 'loadP3', 'battP', 'battSoc', 'battV', 'battI', 'battTemp',
+    'gridIntP', 'gridHz', 'gridV1', 'gridV2', 'gridV3', 'gridI1', 'gridI2', 'gridI3', 'ct1', 'ct2', 'ct3', 'ld1', 'ld2', 'ld3',
+    'invP', 'invHz', 'invV1', 'invV2', 'invV3', 'invI1', 'invI2', 'invI3', 'invP1', 'invP2', 'invP3', 'acTemp',
+    'pv1V', 'pv1I', 'pv1P', 'pv2V', 'pv2I', 'pv2P'],
+};
+export const factoryPoll = () => ({ screen: lcd.screen, keys: POLL[lcd.screen] || null });
+
 function back() {
   if (['solar', 'battinfo', 'gridinfo', 'loadinfo', 'detail', 'setup'].includes(lcd.screen)) go('home');
   else if (lcd.screen !== 'home') go('setup');
@@ -341,10 +355,15 @@ function back() {
 
 export function renderFactory(root) {
   rerender = () => renderFactory(root);
+  root.replaceChildren(buildFactory());
+}
+
+// The factory view's tree, without attaching it (periodic reads diff it into the page).
+export function buildFactory() {
   const screen = SCREENS[lcd.screen] ? SCREENS[lcd.screen]() : settingsScreen(lcd.screen);
   const btn = (label, fn, cls) => h('button', { class: 'phys ' + (cls || ''), onclick: fn }, h('i'), h('span', null, label));
   const pages = PAGES[lcd.screen]?.pages.length ?? 1;
-  root.replaceChildren(h('div', { class: 'lcdwrap' },
+  return h('div', { class: 'lcdwrap' },
     h('div', { class: 'bezel' },
       h('div', { class: 'brand' }, 'Deye'),
       h('div', { class: 'lcd' }, screen),
@@ -355,5 +374,5 @@ export function renderFactory(root) {
         btn('Enter', () => lcd.screen === 'home' && go('setup'), 'enter'))),
     h('p', { class: 'muted lcdhint' }, state.lang === 'pl'
       ? 'Kliknij pole, żeby je zmienić. ✓ zapisuje zmiany z tego ekranu, ✗ je odrzuca. Żółte pola czekają na zapis.'
-      : 'Click a field to change it. ✓ writes this screen\'s changes, ✗ drops them. Yellow fields are waiting to be written.')));
+      : 'Click a field to change it. ✓ writes this screen\'s changes, ✗ drops them. Yellow fields are waiting to be written.'));
 }
