@@ -2,12 +2,19 @@
 // a broker. Same interface as GbbLink.
 
 import { crc16, fromHex, toHex } from './modbus.js';
+import { SETTINGS_LV3, LIVE_LV3 } from './settings-map.js';
+import { PROFILES } from './profiles.js';
+import { regsOf } from './codec.js';
 
+// model: 'lv3' | 'hv3' | 'lv1'. The three-phase LV data set below is the
+// source; hv3 changes the identity block, lv1 moves every value to its
+// single-phase register.
 export class DemoLink {
-  constructor() {
+  constructor(model = 'lv3') {
     const r = (this.regs = new Uint16Array(65536));
     const set = (a, v) => { r[a] = v & 0xffff; };
     set(0, 0x0500); set(1, 1); set(3, 0x4445); set(4, 0x4d4f); set(5, 0x3030); set(6, 0x3030); set(7, 0x3031);
+    set(14, 0x2001); set(20, 120000 & 0xffff); set(21, 120000 >>> 16); set(22, 0x0203);
     set(98, 1); set(99, 5600); set(100, 5600); set(101, 5500); set(102, 942); set(108, 230); set(109, 350); set(111, 1); set(112, 0);
     set(115, 6); set(116, 8); set(117, 5); set(118, 4600); set(119, 5200); set(120, 4800); set(121, 240); set(122, 0);
     set(123, 4800); set(124, (100 << 8) | 30); set(125, 40); set(126, 4900); set(127, (100 << 8) | 10); set(128, 350); set(129, 0); set(130, 1);
@@ -23,6 +30,32 @@ export class DemoLink {
     set(650, 373); set(651, 624); set(652, 172); set(653, 1169);
     set(607, 1248); set(610, 180); set(611, 185); set(612, 181); set(627, 2310); set(628, 2340); set(629, 2350);
     set(630, -50); set(631, -360); set(632, -520); set(633, -85); set(634, -726); set(635, -1050); set(636, -1861); set(638, 5000); set(541, 1375);
+    if (model === 'hv3') {
+      set(0, 0x0600); set(14, 0x3001); set(20, 150000 & 0xffff); set(21, 150000 >>> 16);
+      // 0.1 V and 10 W units.
+      for (const a of [99, 100, 101]) set(a, 5600); set(118, 4600); set(119, 5200); set(120, 4800); set(143, 1200); set(190, 800); set(191, 800);
+      for (let i = 0; i < 6; i++) set(154 + i, 1200);
+    }
+    if (model === 'lv1') this.toSinglePhase(set);
+  }
+
+  toSinglePhase(set) {
+    const src = this.regs.slice();
+    const moved = new Map();
+    const lv1 = PROFILES.lv1.settings();
+    const lv3ById = Object.fromEntries(SETTINGS_LV3.map((s) => [s.id, s]));
+    for (const s of lv1) {
+      const from = lv3ById[s.id];
+      if (!from || s.decode) continue;
+      regsOf(from).forEach((a, i) => moved.set(regsOf(s)[i], src[a]));
+    }
+    const live = PROFILES.lv1.live({ powerScale: 1 });
+    for (const [k, def] of Object.entries(live)) if (LIVE_LV3[k]) regsOf(LIVE_LV3[k]).forEach((a, i) => moved.set(regsOf(def)[i], src[a]));
+    this.regs.fill(0, 8, 700);
+    for (const [a, v] of moved) set(a, v);
+    set(0, 0x0300); set(8, 8); set(16, 80000 & 0xffff); set(17, 80000 >>> 16); set(18, 0x0201); set(54, 1);
+    set(200, 1); set(213, 1); set(214, 0); set(210, 100); set(211, 100); set(230, 60); set(245, 6000); set(280, (1 << 8) | (1 << 12));
+    for (let i = 0; i < 6; i++) set(256 + i, 5000);
   }
 
   async connect() { await new Promise((r) => setTimeout(r, 300)); }

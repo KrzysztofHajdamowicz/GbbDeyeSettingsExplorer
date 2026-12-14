@@ -29,8 +29,9 @@ export function fromRaw(f, raw) {
       const h = Math.floor(w / 100), m = w % 100;
       return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
     }
+    // Low word at `reg`, high word at `hi` (default reg + 1).
     case 'u32': {
-      const hi = raw[f.reg + 1];
+      const hi = raw[f.hi ?? f.reg + 1];
       if (hi === undefined) return undefined;
       return +(((hi << 16) >>> 0) + w) * (f.scale ?? 1);
     }
@@ -113,6 +114,6 @@ export function format(f, value) {
 
 export function regsOf(f) {
   if (f.regs) return f.regs;
-  if (f.kind === 'u32') return [f.reg, f.reg + 1];
+  if (f.kind === 'u32') return [f.reg, f.hi ?? f.reg + 1];
   return [f.reg];
 }

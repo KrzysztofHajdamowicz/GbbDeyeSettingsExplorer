@@ -13,7 +13,7 @@ const port = Number(arg('--port', 1883));
 const regs = new Uint16Array(65536);
 const set = (a, v) => { regs[a] = v & 0xffff; };
 // Values from the owner's inverter menu photos (2026-12-14) where known.
-set(0, 0x0500); set(1, 1); set(3, 0x4148); set(4, 0x3132); set(5, 0x3334); set(6, 0x3536); set(7, 0x3738);
+set(0, 0x0500); set(1, 1); set(14, 0x2001); set(20, 120000 & 0xffff); set(21, 120000 >>> 16); set(22, 0x0203); set(3, 0x4148); set(4, 0x3132); set(5, 0x3334); set(6, 0x3536); set(7, 0x3738);
 set(98, 1); set(99, 5600); set(100, 5600); set(101, 5500); set(102, 942); set(108, 230); set(109, 350); set(111, 1);
 set(115, 6); set(116, 8); set(117, 5); set(118, 4600); set(119, 5200); set(120, 4800); set(121, 240); set(122, 0);
 set(124, (100 << 8) | 30); set(125, 40); set(127, (100 << 8) | 10); set(128, 350); set(129, 0); set(130, 1);

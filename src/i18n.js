@@ -4,6 +4,7 @@
 export const STRINGS = {
   pl: {
     title: 'Deye — zdalne ustawienia', readAll: 'POBIERZ WSZYSTKO', saveAll: 'ZAPISZ WSZYSTKO', discard: 'Odrzuć zmiany',
+    model: 'Model falownika', modelAuto: 'Wykryj automatycznie', modelDemoDefault: 'Deye 3F LV (domyślnie)', pickModel: 'Nie rozpoznano falownika. Wybierz model ręcznie w formularzu połączenia.', factoryNA: 'Widok fabryczny jest tylko dla falowników 3-fazowych.',
     refreshLive: 'Odśwież odczyty', autoRefresh: 'Odświeżaj co 1 s', autoRefreshHint: 'Ekrany pomiarów widoku fabrycznego czytają co sekundę tylko swoje rejestry. Wstrzymane, gdy okno jest ukryte albo GbbOptimizer czeka na odpowiedź falownika.', modern: 'Widok nowoczesny', factory: 'Widok fabryczny', connect: 'Połącz', disconnect: 'Rozłącz',
     tabToken: 'Plant Id i token', tabCode: 'Kod parowania', tabDemo: 'Demo', plantId: 'Plant Id', plantToken: 'Plant Token',
     broker: 'Serwer MQTT', wsUrl: 'Adres WebSocket', brokerUrl: 'Adres brokera', advanced: 'Zaawansowane', slave: 'Adres Modbus falownika', toTopic: 'Temat zapytań', fromTopic: 'Temat odpowiedzi',
@@ -22,6 +23,7 @@ export const STRINGS = {
   },
   en: {
     title: 'Deye — remote settings', readAll: 'READ ALL', saveAll: 'SAVE ALL', discard: 'Discard changes',
+    model: 'Inverter model', modelAuto: 'Detect automatically', modelDemoDefault: 'Deye 3F LV (default)', pickModel: 'Inverter not recognised. Pick the model by hand in the connection form.', factoryNA: 'The factory view covers three-phase inverters only.',
     refreshLive: 'Refresh readings', autoRefresh: 'Refresh every 1 s', autoRefreshHint: 'The factory view\'s reading screens re-read only their own registers every second. Paused while the window is hidden or a GbbOptimizer request awaits the inverter\'s answer.', modern: 'Modern view', factory: 'Factory view', connect: 'Connect', disconnect: 'Disconnect',
     tabToken: 'Plant Id and token', tabCode: 'Pairing code', tabDemo: 'Demo', plantId: 'Plant Id', plantToken: 'Plant Token',
     broker: 'MQTT server', wsUrl: 'WebSocket URL', brokerUrl: 'Broker URL', advanced: 'Advanced', slave: 'Inverter Modbus address', toTopic: 'Request topic', fromTopic: 'Response topic',
@@ -50,6 +52,10 @@ export const LOG = {
     liveRead: (n) => `Pobrano odczyty bieżące (${n} rejestrów)`,
     pollFail: (w) => `Odświeżanie co 1 s: ${w}. Ponawiam co 5 s, kolejne takie błędy nie trafią do logu.`,
     pollOk: 'Odświeżanie co 1 s znów działa',
+    detected: (d, p) => `Typ urządzenia (rejestr 0) = 0x${(d.deviceType ?? 0).toString(16).padStart(4, '0')}` + (p ? ` → ${p.name} (${p.pl})` : ' → nieobsługiwany') + (d.serial ? `, SN ${d.serial}` : '') + (d.ratedW ? `, ${d.ratedW / 1000} kW` : '') + (d.mppt ? `, ${d.mppt} MPPT` : '') + (d.phases ? `, faz: ${d.phases}` : '') + (d.powerScale === 10 ? ', moce w 10 W (rejestr 54)' : ''),
+    detectFail: (w) => `Nie udało się odczytać rejestrów identyfikacyjnych 0–54: ${w}`,
+    detectNote: (n) => ({ noType: 'Brak rejestru 0.', oddSerial: 'Numer seryjny (rejestry 3–7) nie wygląda jak numer Deye.', unknownType: 'Nieznany typ urządzenia w rejestrze 0.', notHybrid: 'To falownik sieciowy albo mikroinwerter, nie hybryda z baterią.', lv1ThreePhase: 'Rejestr 0 mówi „1-fazowy”, ale rejestr 8/18 wskazuje 3 fazy. Sprawdź model.', hvWithLvMark: 'Rejestr 0 mówi HV, ale rejestr 14 ma znacznik 3F LV (0x20). Sprawdź model.', notThreePhase: 'Rejestr 22 nie wskazuje 3 faz. Sprawdź model.' })[n] ?? n,
+    modelMismatch: (chosen, found) => `Wybrano ręcznie ${chosen}, a falownik wygląda na ${found}. Używam wybranego modelu.`,
     mismatch: (r, want, got) => `Rejestr ${r}: wysłano ${want}, falownik ma ${got}. Wartość odrzucona albo poprawiona przez falownik.`,
     lineError: (r, e) => `Rejestr ${r}: ${e}`,
     connected: (p, h) => `Połączono z ${h} jako plant ${p}`,
@@ -75,6 +81,10 @@ export const LOG = {
     liveRead: (n) => `Live readings received (${n} registers)`,
     pollFail: (w) => `1 s refresh: ${w}. Retrying every 5 s; repeats of this error are not logged.`,
     pollOk: '1 s refresh works again',
+    detected: (d, p) => `Device type (register 0) = 0x${(d.deviceType ?? 0).toString(16).padStart(4, '0')}` + (p ? ` → ${p.name} (${p.en})` : ' → not supported') + (d.serial ? `, SN ${d.serial}` : '') + (d.ratedW ? `, ${d.ratedW / 1000} kW` : '') + (d.mppt ? `, ${d.mppt} MPPT` : '') + (d.phases ? `, phases: ${d.phases}` : '') + (d.powerScale === 10 ? ', powers in 10 W (register 54)' : ''),
+    detectFail: (w) => `Could not read identity registers 0–54: ${w}`,
+    detectNote: (n) => ({ noType: 'Register 0 missing.', oddSerial: 'The serial number (registers 3–7) does not look like a Deye one.', unknownType: 'Unknown device type in register 0.', notHybrid: 'This is a string inverter or a microinverter, not a hybrid with a battery.', lv1ThreePhase: 'Register 0 says single-phase but register 8/18 says three phases. Check the model.', hvWithLvMark: 'Register 0 says HV but register 14 carries the three-phase LV mark (0x20). Check the model.', notThreePhase: 'Register 22 does not say three phases. Check the model.' })[n] ?? n,
+    modelMismatch: (chosen, found) => `Chosen by hand: ${chosen}; the inverter looks like ${found}. Using the chosen model.`,
     mismatch: (r, want, got) => `Register ${r}: sent ${want}, inverter holds ${got}. The value was rejected or adjusted by the inverter.`,
     lineError: (r, e) => `Register ${r}: ${e}`,
     connected: (p, h) => `Connected to ${h} as plant ${p}`,

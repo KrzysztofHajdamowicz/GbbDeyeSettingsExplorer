@@ -63,7 +63,7 @@ function row(s) {
 }
 
 function touTable() {
-  const cols = ['grid', 'gen', 'sell', 'time', 'power', 'batt'];
+  const cols = ['grid', 'gen', 'sell', 'time', 'power', 'batt'].filter((c) => c !== 'sell' || SETTINGS.some((s) => s.col === 'sell'));
   const heads = { grid: t('gridCol'), gen: t('genCol'), sell: state.lang === 'pl' ? 'Sprzedaż' : 'Sell', time: t('fromLabel'), power: t('power'), batt: t('battery') };
   const cell = (n, c) => {
     const s = SETTINGS.find((x) => x.slot === n && x.col === c && visible(x));
@@ -99,6 +99,7 @@ function liveTiles() {
 export function renderModern(root) {
   const cards = ORDER.map((g) => {
     const rows = SETTINGS.filter((s) => s.group === g && visible(s));
+    if (!SETTINGS.some((s) => s.group === g)) return null;
     const body = g === 'tou' ? touTable() : rows.map(row);
     if (VIEW_ONLY.has(g))
       return h('details', { class: 'card', id: 'group-' + g }, h('summary', null, h('h2', null, GROUPS[g][state.lang])), body);

@@ -4,6 +4,7 @@
 import { readFrame, writeFrame, parseResponse, planReads, planWrites } from './modbus.js';
 import { fromRaw, toRaw, validate, format, regsOf } from './codec.js';
 import { SETTINGS, LIVE, IDENTITY } from './settings-map.js';
+import { PROFILES, applyProfile, detect, ID_START, ID_COUNT, ID_COUNT_SHORT } from './profiles.js';
 import { GbbLink } from './gbb-link.js';
 import { DemoLink } from './demo-link.js';
 import { brokerFor, wsUrl, WS_URL_TEMPLATE, BROKER_URL_RE, NATIVE, normalizeCode, redeemCode, PLANT_ID_RE } from './connection.js';
@@ -28,9 +29,11 @@ export const state = {
   log: [],
   logOpen: saved('logOpen', false),
   autoRefresh: saved('autoRefresh', true),
+  model: null, // PROFILES key of the connected inverter
+  device: null, // detect() result
   form: {
     tab: 'token', plantId: saved('plantId', ''), host: saved('host', ''), token: '', remember: false, stored: false,
-    wsTemplate: saved(NATIVE ? 'brokerUrl' : 'wsTemplate', WS_URL_TEMPLATE), toTopic: saved('toTopic', ''), fromTopic: saved('fromTopic', ''), slave: saved('slave', 1), code: '',
+    wsTemplate: saved(NATIVE ? 'brokerUrl' : 'wsTemplate', WS_URL_TEMPLATE), toTopic: saved('toTopic', ''), fromTopic: saved('fromTopic', ''), slave: saved('slave', 1), code: '', model: saved('model', 'auto'),
   },
 };
 
@@ -40,7 +43,12 @@ try { localStorage.removeItem('deyeSettings.token'); } catch { /* storage blocke
 
 export const t = (k) => STRINGS[state.lang][k] ?? k;
 const L = () => LOG[state.lang];
-export const byId = Object.fromEntries(SETTINGS.map((s) => [s.id, s]));
+export const byId = {};
+function reindex() {
+  for (const k of Object.keys(byId)) delete byId[k];
+  for (const s of SETTINGS) byId[s.id] = s;
+}
+reindex();
 
 // ---- values -----------------------------------------------------------------
 
@@ -50,8 +58,8 @@ export function values() { return Object.fromEntries(SETTINGS.map((s) => [s.id, 
 export function visible(s) { return !s.when || s.when(values()); }
 export function isDirty(id) { return id in state.edits; }
 export function errorOf(id) { return id in state.edits ? validate(byId[id], state.edits[id]) : null; }
-export function live(key) { const f = LIVE[key]; return format(f, fromRaw(f, state.raw)); }
-export function liveNum(key) { return fromRaw(LIVE[key], state.raw); }
+export function live(key) { const f = LIVE[key]; return f ? format(f, fromRaw(f, state.raw)) : '—'; }
+export function liveNum(key) { return LIVE[key] ? fromRaw(LIVE[key], state.raw) : undefined; }
 
 export function setEdit(id, v) {
   const s = byId[id];
@@ -106,15 +114,53 @@ async function withBusy(fn) {
   if (state.busy || !state.link) return;
   state.busy = true;
   render();
-  try { await fn(); } catch (e) { log(L().requestFail(e.message), 'err'); }
+  let out;
+  try { out = await fn(); } catch (e) { log(L().requestFail(e.message), 'err'); }
   state.busy = false;
   render();
+  return out;
 }
 
 const settingRegs = () => new Set(SETTINGS.flatMap(regsOf));
 const liveRegs = () => [...Object.values(LIVE).flatMap(regsOf), ...IDENTITY.serial.regs, IDENTITY.deviceType.reg];
 
+// ---- model --------------------------------------------------------------------
+
+// Reads the identity block and loads the matching register map. With a model
+// chosen by hand that map is used, and a disagreeing detection is only logged.
+async function discover() {
+  const slave = Number(state.form.slave) || 1;
+  const chosen = state.form.model;
+  let raw = {};
+  let err = null;
+  for (const count of [ID_COUNT, ID_COUNT_SHORT]) {
+    try {
+      const [r] = await state.link.send([readFrame(slave, ID_START, count)]);
+      const p = r.response ? parseResponse(r.request, r.response) : { ok: false, error: r.error || 'not executed' };
+      if (p.ok) { p.values.forEach((v, i) => { raw[ID_START + i] = v; }); err = null; break; }
+      err = p.error;
+    } catch (e) { err = e.message; break; }
+  }
+  const d = err ? null : detect(raw);
+  if (err) log(L().detectFail(err), 'err');
+  else {
+    Object.assign(state.raw, raw);
+    log(L().detected(d, d.model ? PROFILES[d.model] : null, state.lang), d.model ? 'ok' : 'err');
+    for (const n of d.notes) log(L().detectNote(n), 'warn');
+  }
+  const model = chosen !== 'auto' ? chosen : d?.model;
+  if (!model) { log(t('pickModel'), 'err'); return false; }
+  if (chosen !== 'auto' && d?.model && d.model !== chosen) log(L().modelMismatch(PROFILES[chosen].name, PROFILES[d.model].name), 'warn');
+  state.device = d;
+  state.model = model;
+  applyProfile(model, d);
+  reindex();
+  if (!PROFILES[model].factory && state.view === 'factory') state.view = 'modern';
+  return true;
+}
+
 export function readAll() {
+  if (!state.model) return log(t('pickModel'), 'err');
   return withBusy(async () => {
     const sregs = settingRegs();
     const sBlocks = planReads([...sregs]);
@@ -160,7 +206,7 @@ function schedulePoll(ms = POLL_MS) {
 async function pollOnce() {
   const link = state.link;
   if (!link) return; // connect() starts it again
-  const { screen, keys } = state.view === 'factory' ? factoryPoll() : {};
+  const { screen, keys } = state.view === 'factory' && PROFILES[state.model]?.factory ? factoryPoll() : {};
   if (!keys || !state.autoRefresh || state.busy || document.hidden || document.getElementById('confirm')?.open || link.cloudActive?.()) return schedulePoll();
   const regs = keys.flatMap((k) => regsOf(LIVE[k]));
   if (screen === 'home' && pollTicks++ % CLOCK_EVERY === 0) regs.push(62, 63, 64);
@@ -274,11 +320,12 @@ function persistForm() {
 export async function connect() {
   const f = state.form;
   if (f.tab === 'demo') {
-    state.link = new DemoLink();
+    state.link = new DemoLink(f.model === 'auto' ? 'lv3' : f.model);
     await state.link.connect();
     state.conn = 'demo';
     log(L().demo, 'ok');
     render();
+    if (!(await withBusy(discover))) return disconnect();
     await readAll();
     return schedulePoll();
   }
@@ -316,12 +363,15 @@ export async function connect() {
   f.stored = NATIVE && f.remember && !link.storeError;
   f.token = '';
   render();
+  if (!(await withBusy(discover))) return disconnect();
   await readAll();
   return schedulePoll();
 }
 
 export function disconnect() {
   clearTimeout(pollTimer);
+  state.model = null;
+  state.device = null;
   pollErr = null;
   if (state.link) state.link.close();
   state.link = null;
@@ -428,6 +478,9 @@ function renderConnect() {
         field(t('toTopic'), inp('toTopic', { placeholder: '{PlantId}/ModbusInMqtt/toDevice', spellcheck: 'false' })),
         field(t('fromTopic'), inp('fromTopic', { placeholder: '{PlantId}/ModbusInMqtt/fromDevice', spellcheck: 'false' })),
         field(t('slave'), inp('slave', { type: 'number', min: 1, max: 247 }))) : null,
+      field(t('model'), h('select', { id: 'model', onchange: (e) => { f.model = e.target.value; keep('model', f.model); } },
+        h('option', { value: 'auto', selected: f.model === 'auto' ? '' : null }, t(f.tab === 'demo' ? 'modelDemoDefault' : 'modelAuto')),
+        Object.values(PROFILES).map((p) => h('option', { value: p.id, selected: f.model === p.id ? '' : null }, `${p.name} · ${state.lang === 'pl' ? p.pl : p.en}`)))),
       h('div', { class: 'row end' }, h('button', { class: 'btn primary', type: 'submit', disabled: state.conn === 'connecting', id: 'connect' },
         f.tab === 'code' ? t('redeem') : t('connect')))));
 }
@@ -447,7 +500,8 @@ function renderToolbar() {
     h('span', { class: 'muted grow', id: 'readAt' }, state.busy ? t('busy') : when),
     h('div', { class: 'seg' },
       h('button', { class: state.view === 'modern' ? 'on' : '', onclick: () => { state.view = 'modern'; keep('view', 'modern'); render(); } }, t('modern')),
-      h('button', { class: state.view === 'factory' ? 'on' : '', onclick: () => { state.view = 'factory'; keep('view', 'factory'); render(); } }, t('factory'))));
+      h('button', { class: state.view === 'factory' ? 'on' : '', disabled: !PROFILES[state.model]?.factory, title: PROFILES[state.model]?.factory ? null : t('factoryNA'),
+        onclick: () => { state.view = 'factory'; keep('view', 'factory'); render(); } }, t('factory'))));
 }
 
 function renderHeader() {
@@ -455,7 +509,7 @@ function renderHeader() {
   return h('header', null,
     h('h1', null, t('title')),
     h('span', { class: `pill ${s}`, id: 'connState' }, t('status_' + s), state.form.plantId && s === 'connected' ? ` · ${state.form.plantId}` : '',
-      serial() ? ` · SN ${serial()}` : ''),
+      state.model ? ` · ${PROFILES[state.model].name}` : '', serial() ? ` · SN ${serial()}` : ''),
     h('span', { class: 'grow' }),
     s === 'connected' || s === 'demo' ? h('button', { class: 'btn small', onclick: disconnect }, t('disconnect')) : null,
     h('button', { class: 'btn small', onclick: () => { state.lang = state.lang === 'pl' ? 'en' : 'pl'; keep('lang', state.lang); render(); } }, state.lang === 'pl' ? 'EN' : 'PL'));
@@ -482,7 +536,7 @@ export function render(soft) {
   const online = state.conn === 'connected' || state.conn === 'demo';
   const view = h('main', { id: 'view' });
   root.replaceChildren(renderHeader(), online ? renderToolbar() : renderConnect(), online ? view : null);
-  if (online) (state.view === 'factory' ? renderFactory : renderModern)(view);
+  if (online) (state.view === 'factory' && PROFILES[state.model]?.factory ? renderFactory : renderModern)(view);
   renderLog();
 }
 

@@ -28,6 +28,8 @@ jobs:
           workspaces: src-tauri
       - run: npm ci
       - run: npm run build
+      - name: Model detection and register maps
+        run: node test/detect.mjs
       - name: Rust unit tests
         run: cargo test --manifest-path src-tauri/Cargo.toml
       - name: Protocol smoke test (local broker + fake dongle)

@@ -11,11 +11,11 @@
 
 import { s16 } from './codec.js';
 
-const f = (o) => ({ kind: 'num', scale: 1, ...o });
+export const f = (o) => ({ kind: 'num', scale: 1, ...o });
 
 // ---- settings -------------------------------------------------------------
 
-export const SETTINGS = [
+export const SETTINGS_LV3 = [
   // Battery Setting, page "Batt set1"
   {
     id: 'battMode', kind: 'choice', regs: [98, 111], label: 'Batt Mode', pl: 'Tryb baterii', group: 'battery',
@@ -199,8 +199,8 @@ export const SETTINGS = [
 
 // ---- live values (read-only) ----------------------------------------------
 
-const u32 = (reg, scale) => ({ kind: 'u32', reg, scale });
-export const LIVE = {
+export const u32 = (reg, scale, hi) => ({ kind: 'u32', reg, scale, ...(hi === undefined ? {} : { hi }) });
+export const LIVE_LV3 = {
   runState: { reg: 500, kind: 'enum', options: { 0: 'Standby', 1: 'Self-test', 2: 'Normal', 3: 'Alarm', 4: 'Fault' } },
   pv1V: f({ reg: 676, scale: 0.1, unit: 'V' }), pv1I: f({ reg: 677, scale: 0.1, unit: 'A' }), pv1P: f({ reg: 672, unit: 'W' }),
   pv2V: f({ reg: 678, scale: 0.1, unit: 'V' }), pv2I: f({ reg: 679, scale: 0.1, unit: 'A' }), pv2P: f({ reg: 673, unit: 'W' }),
@@ -227,6 +227,11 @@ export const LIVE = {
   invP: f({ reg: 636, signed: true, unit: 'W' }), invHz: f({ reg: 638, scale: 0.01, unit: 'Hz' }),
   acTemp: f({ reg: 541, scale: 0.1, offset: 1000, unit: 'C' }),
 };
+
+// The active model's fields. profiles.js refills these in place when the
+// connected inverter is identified, so importers keep the same objects.
+export const SETTINGS = [...SETTINGS_LV3];
+export const LIVE = { ...LIVE_LV3 };
 
 export const IDENTITY = {
   deviceType: { reg: 0 },
