@@ -41,7 +41,10 @@ jobs:
         run: |
           cargo build --manifest-path src-tauri/Cargo.toml
           cargo install tauri-driver --locked
-          xvfb-run -a sh -c 'tauri-driver > tauri-driver.log 2>&1 & sleep 2; node test/e2e-tauri.mjs "$PWD/src-tauri/target/debug/deye-settings"; rc=$?; kill %1; exit $rc'
+          xvfb-run -a sh -c 'tauri-driver > tauri-driver.log 2>&1 & td=$!; sleep 2; node test/e2e-tauri.mjs "$PWD/src-tauri/target/debug/deye-settings"; rc=$?; kill $td; exit $rc'
       - name: Plant Token in the OS credential store (GNOME Keyring)
+        # tauri-driver listens on a fixed port: make sure the previous step's
+        # instance is gone.
         run: |
-          xvfb-run -a dbus-run-session -- sh -c 'echo test | gnome-keyring-daemon --unlock --components=secrets > /dev/null; sleep 1; tauri-driver > tauri-driver-keychain.log 2>&1 & sleep 2; node test/e2e-keychain.mjs "$PWD/src-tauri/target/debug/deye-settings"; rc=$?; kill %1; exit $rc'
+          pkill -f tauri-driver || true
+          xvfb-run -a dbus-run-session -- sh -c 'echo test | gnome-keyring-daemon --unlock --components=secrets > /dev/null; sleep 1; tauri-driver > tauri-driver-keychain.log 2>&1 & td=$!; sleep 2; node test/e2e-keychain.mjs "$PWD/src-tauri/target/debug/deye-settings"; rc=$?; kill $td; exit $rc'
