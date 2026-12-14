@@ -241,7 +241,9 @@ const ICONS = {
   load: '<path d="M4 26L30 4l26 22h-6v20H10V26z" fill="currentColor"/><rect x="38" y="6" width="6" height="12" fill="currentColor"/><rect x="22" y="30" width="6" height="10" fill="#fff"/><rect x="31" y="30" width="6" height="10" fill="#fff"/>',
 };
 
-function gauge(key, icon, valueKw, max, extra, onclick) {
+// signed: show the sign (the load goes negative when AC-coupled inverters
+// feed back through the load port; the LCD then shows 0.00, the register does not).
+function gauge(key, icon, valueKw, max, extra, onclick, signed = false) {
   const frac = Math.max(0, Math.min(1, Math.abs(valueKw ?? 0) / max));
   const r = 40, c = 2 * Math.PI * r, arc = c * 0.75;
   return h('button', { class: `lgauge ${key}`, onclick },
@@ -249,7 +251,7 @@ function gauge(key, icon, valueKw, max, extra, onclick) {
       <circle cx="50" cy="50" r="${r}" fill="none" stroke="#6fdc3c" stroke-width="7" stroke-dasharray="${arc * frac} ${c}" transform="rotate(135 50 50)"/>
       <g transform="translate(20 22)" color="#2b2523">${ICONS[icon]}</g></svg>`),
     extra ? h('span', { class: 'lsoc' }, extra) : null,
-    h('span', { class: 'lscale' }, h('i', null, '0'), h('b', null, valueKw === undefined ? '—' : Math.abs(valueKw).toFixed(2)), h('i', null, String(max))),
+    h('span', { class: 'lscale' }, h('i', null, '0'), h('b', null, valueKw === undefined ? '—' : (signed ? valueKw : Math.abs(valueKw)).toFixed(2)), h('i', null, String(max))),
     h('span', { class: 'lkw' }, 'KW'));
 }
 
@@ -262,7 +264,8 @@ function svg(markup) {
 
 // Wires of the home screen, each drawn from its source towards where power
 // goes when the reading is positive: PV, battery (discharge) and grid (buy)
-// towards the inverter in the middle, the inverter towards the load.
+// towards the inverter in the middle, the inverter towards the load (a
+// negative load, AC-coupled inverters exporting, runs back to the inverter).
 const FLOW_PATHS = { pv: 'M33 17H39V31H44', batt: 'M33 47H39V36H44', grid: 'M67 17H60V31H56', load: 'M56 36H60V47H66' };
 
 // Dots running along a wire in the direction power flows (styles.css
@@ -289,7 +292,7 @@ function homeScreen() {
     gauge('pv', 'pv', pv, 26, null, () => go('solar')),
     gauge('grid', 'grid', kw('gridP'), 20, null, () => go('gridinfo')),
     gauge('batt', 'batt', kw('battP'), 20, live('battSoc'), () => go('battinfo')),
-    gauge('load', 'load', kw('loadP'), 20, null, () => go('loadinfo')),
+    gauge('load', 'load', kw('loadP'), 20, null, () => go('loadinfo'), true),
     h('button', { class: 'lon' + (on ? '' : ' off'), onclick: () => go('detail'), 'aria-label': state.lang === 'pl' ? 'Szczegóły' : 'Details' }, on ? 'ON' : 'OFF'));
 }
 
