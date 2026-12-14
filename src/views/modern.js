@@ -78,7 +78,7 @@ function touTable() {
     h('div', { class: 'scroll' }, h('table', { class: 'tou' },
       h('thead', null, h('tr', null, h('th', null, '#'), cols.map((c) => h('th', null, heads[c])), h('th', null, state.lang === 'pl' ? 'Do' : 'Until'))),
       h('tbody', null, [1, 2, 3, 4, 5, 6].map((n) => h('tr', null, h('td', null, n), cols.map((c) => cell(n, c)), h('td', { class: 'muted' }, until(n))))))),
-    h('p', { class: 'row' }, chips({ managed: true, unverified: byId.tou1Sell.unverified }),
+    h('p', { class: 'row' }, chips({ managed: true }),
       dirtyIds.length ? [h('span', { class: 'grow' }),
         h('button', { class: 'btn small', onclick: () => revert(dirtyIds) }, '↺'),
         h('button', { class: 'btn small primary', disabled: state.busy, onclick: () => save(dirtyIds) }, `${t('save')} (${dirtyIds.length})`)] : null));

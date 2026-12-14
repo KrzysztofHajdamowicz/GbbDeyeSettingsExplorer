@@ -33,7 +33,7 @@ export const SETTINGS = [
   },
   f({ id: 'battCapacity', reg: 102, label: 'Batt Capacity', pl: 'Pojemność baterii', unit: 'Ah', min: 0, max: 2000, group: 'battery' }),
   f({ id: 'maxCharge', reg: 108, label: 'Max A Charge', pl: 'Maks. prąd ładowania', unit: 'A', min: 0, max: 350, group: 'battery', managed: true }),
-  f({ id: 'maxDischarge', reg: 109, label: 'Max A Discharge', pl: 'Maks. prąd rozładowania', unit: 'A', min: 0, max: 350, group: 'battery', managed: true }),
+  f({ id: 'maxDischarge', reg: 109, label: 'Max A Discharge', pl: 'Maks. prąd rozładowania', unit: 'A', min: 0, max: 350, group: 'battery' }),
   { id: 'activateBatt', kind: 'bool', reg: 112, bit: 0, invert: true, label: 'Activate Battery', pl: 'Wybudzanie baterii (Activate Battery)', group: 'battery',
     unverified: 'register 112 bit 0 is "battery 1 wake-up, 0 = enabled"' },
 
@@ -43,9 +43,9 @@ export const SETTINGS = [
   f({ id: 'gridStartSoc', reg: 127, byte: 'lo', label: 'Grid Start', pl: 'Start ładowania z sieci', unit: '%', min: 0, max: 100, group: 'charge', when: (v) => v.battMode !== 'volt' }),
   f({ id: 'gridStartV', reg: 126, scale: 0.01, label: 'Grid Start', pl: 'Start ładowania z sieci', unit: 'V', min: 38, max: 63, group: 'charge', when: (v) => v.battMode === 'volt' }),
   f({ id: 'genChargeA', reg: 125, label: 'Gen A', pl: 'Prąd ładowania z generatora', unit: 'A', min: 0, max: 350, group: 'charge' }),
-  f({ id: 'gridChargeA', reg: 128, label: 'Grid A', pl: 'Prąd ładowania z sieci', unit: 'A', min: 0, max: 350, group: 'charge', managed: true }),
+  f({ id: 'gridChargeA', reg: 128, label: 'Grid A', pl: 'Prąd ładowania z sieci', unit: 'A', min: 0, max: 350, group: 'charge' }),
   { id: 'genCharge', kind: 'bool', reg: 129, bit: 0, label: 'Gen Charge', pl: 'Ładowanie z generatora', group: 'charge' },
-  { id: 'gridCharge', kind: 'bool', reg: 130, bit: 0, label: 'Grid Charge', pl: 'Ładowanie z sieci', group: 'charge', managed: true },
+  { id: 'gridCharge', kind: 'bool', reg: 130, bit: 0, label: 'Grid Charge', pl: 'Ładowanie z sieci', group: 'charge' },
   { id: 'genSignal', kind: 'bool', reg: 140, bit: 1, label: 'Gen Signal', pl: 'Sygnał generatora', group: 'charge' },
   { id: 'gridSignal', kind: 'bool', reg: 140, bit: 0, label: 'Grid Signal', pl: 'Sygnał sieci', group: 'charge' },
   f({ id: 'genMaxRun', reg: 121, scale: 0.1, label: 'Gen Max Run Time', pl: 'Maks. czas pracy generatora', unit: ' h', min: 0, max: 24, group: 'charge' }),
@@ -80,25 +80,25 @@ export const SETTINGS = [
   // 81) and "Lock out all changes" (register unknown).
 
   // System Work Mode, page "Work Mode1"
-  { id: 'limitMode', kind: 'enum', reg: 142, label: 'Work Mode', pl: 'Tryb pracy', group: 'work', managed: true,
+  { id: 'limitMode', kind: 'enum', reg: 142, label: 'Work Mode', pl: 'Tryb pracy', group: 'work',
     options: { 0: 'Selling First', 1: 'Zero Export To Load', 2: 'Zero Export To CT' } },
   f({ id: 'maxSolar', reg: 340, label: 'Max Solar Power', pl: 'Maks. moc PV', unit: 'W', min: 0, max: 65000, group: 'work' }),
-  { id: 'solarSell', kind: 'bool', reg: 145, bit: 0, label: 'Solar Sell', pl: 'Sprzedaż nadwyżki PV', group: 'work', managed: true,
+  { id: 'solarSell', kind: 'bool', reg: 145, bit: 0, label: 'Solar Sell', pl: 'Sprzedaż nadwyżki PV', group: 'work',
     unverified: 'the LCD shows Solar Sell twice (Zero Export To Load / To CT); both are mapped to register 145' },
   f({ id: 'maxSell', reg: 143, label: 'Max Sell Power', pl: 'Maks. moc oddawana do sieci', unit: 'W', min: 0, max: 65000, group: 'work', managed: true }),
   f({ id: 'zeroExport', reg: 104, label: 'Zero-export Power', pl: 'Moc zero-export', unit: 'W', min: 0, max: 1000, group: 'work' }),
   { id: 'energyPriority', kind: 'enum', reg: 141, mask: 0b11, label: 'Energy pattern', pl: 'Priorytet energii', group: 'work',
     options: { 2: 'Batt First', 3: 'Load First' }, unverified: 'bits 0-1 of register 141: 10 battery first, 11 load first' },
-  f({ id: 'gridPeakShave', reg: 191, label: 'Grid Peak Shaving Power', pl: 'Peak shaving z sieci: moc', unit: 'W', min: 0, max: 65000, group: 'work' }),
+  { id: 'gridPeakShaveOn', kind: 'bool2', reg: 178, shift: 4, label: 'Grid Peak Shaving', pl: 'Peak shaving z sieci', group: 'work', managed: true },
+  f({ id: 'gridPeakShave', reg: 191, label: 'Grid Peak Shaving Power', pl: 'Peak shaving z sieci: moc', unit: 'W', min: 0, max: 65000, group: 'work', managed: true }),
   // "Grid Peak Shaving" checkbox: enable bit not identified in the register map.
 
   // System Work Mode, page "Work Mode2": Time of Use table
-  { id: 'touEnable', kind: 'bool', reg: 146, bit: 0, label: 'Time Of Use', pl: 'Harmonogram (Time of Use)', group: 'tou', managed: true },
+  { id: 'touEnable', kind: 'bool', reg: 146, bit: 0, label: 'Time Of Use', pl: 'Harmonogram (Time of Use)', group: 'tou' },
   ...[1, 2, 3, 4, 5, 6].flatMap((n) => [
     { id: `tou${n}Grid`, kind: 'bool', reg: 171 + n, bit: 0, label: 'Grid Charge', pl: 'Ładuj z sieci', group: 'tou', slot: n, col: 'grid', managed: true },
     { id: `tou${n}Gen`, kind: 'bool', reg: 171 + n, bit: 1, label: 'Gen', pl: 'Ładuj z gen.', group: 'tou', slot: n, col: 'gen', managed: true },
-    { id: `tou${n}Sell`, kind: 'bool', reg: 171 + n, bit: 5, label: 'Sell', pl: 'Sprzedaż', group: 'tou', slot: n, col: 'sell', managed: true,
-      unverified: 'bit 5 of registers 172-177 ("sell mode")' },
+    { id: `tou${n}Sell`, kind: 'bool', reg: 171 + n, bit: 5, label: 'Sell', pl: 'Sprzedaż', group: 'tou', slot: n, col: 'sell', managed: true },
     { id: `tou${n}Time`, kind: 'time', reg: 147 + n, label: 'Time', pl: 'Od', group: 'tou', slot: n, col: 'time', managed: true },
     f({ id: `tou${n}Power`, reg: 153 + n, label: 'power', pl: 'Moc', unit: 'W', min: 0, max: 65000, group: 'tou', slot: n, col: 'power', managed: true }),
     f({ id: `tou${n}Volt`, reg: 159 + n, scale: 0.01, label: 'Batt', pl: 'Bateria', unit: 'V', min: 0, max: 63, group: 'tou', slot: n, col: 'batt', managed: true, when: (v) => v.battMode === 'volt' }),
@@ -107,7 +107,7 @@ export const SETTINGS = [
 
   // System Work Mode, page "Work Mode4"
   ...['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d, i) => ({
-    id: `tou${d}`, kind: 'bool', reg: 146, bit: i + 1, label: d, pl: ['Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'So', 'Nd'][i], group: 'tou', managed: true,
+    id: `tou${d}`, kind: 'bool', reg: 146, bit: i + 1, label: d, pl: ['Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'So', 'Nd'][i], group: 'tou',
   })),
   f({ id: 'invMaxExport', reg: 231, scale: 10, label: 'INV Max Export Power', pl: 'Maks. moc eksportu falownika', unit: 'W', group: 'work', readonly: true }),
   f({ id: 'maxImport', reg: 233, scale: 10, label: 'Max Inport Power', pl: 'Maks. moc poboru', unit: 'W', group: 'work', readonly: true }),
@@ -151,12 +151,17 @@ export const SETTINGS = [
   f({ id: 'acCoupleFrz', reg: 131, scale: 0.01, label: 'AC Couple Frz High', pl: 'AC couple: górna częstotliwość', unit: 'Hz', min: 50, max: 65, group: 'gen' }),
   f({ id: 'smartOffSoc', reg: 135, label: 'OFF', pl: 'Smart load: wyłącz przy', unit: '%', min: 0, max: 100, group: 'gen' }),
   f({ id: 'smartOnSoc', reg: 137, label: 'ON', pl: 'Smart load: włącz przy', unit: '%', min: 0, max: 100, group: 'gen' }),
-  { id: 'miCutoff', kind: 'bool2', reg: 178, shift: 0, label: 'MI export to Grid cutoff', pl: 'Mikroinwertery: blokada eksportu', group: 'gen',
-    unverified: 'register 178 bits 0-1' },
+  // Register 178 holds two-bit switches (write 11 enable, 10 disable, 0x
+  // no action). GbbOptimizer writes the whole word when it changes peak
+  // shaving, re-asserting every pair, so all of them count as managed.
+  { id: 'miCutoff', kind: 'bool2', reg: 178, shift: 0, label: 'MI export to Grid cutoff', pl: 'Mikroinwertery: blokada eksportu', group: 'gen', managed: true },
+  { id: 'genPeakShaveOn', kind: 'bool2', reg: 178, shift: 2, label: 'Gen peak-shaving', pl: 'Peak shaving z generatora', group: 'gen', managed: true },
+  { id: 'onGridAlwaysOn', kind: 'bool2', reg: 178, shift: 6, label: 'On Grid always on', pl: 'Wyjście On Grid zawsze włączone', group: 'gen', managed: true },
   f({ id: 'genPeakShave', reg: 190, label: 'Gen peak-shaving power', pl: 'Peak shaving z generatora: moc', unit: 'W', min: 0, max: 65000, group: 'gen' }),
 
   // Advanced Function: shown, not written (installation-level settings).
   { id: 'arcFault', kind: 'bool', reg: 181, bit: 0, label: 'Solar Arc Fault ON', pl: 'Wykrywanie łuku PV', group: 'advanced', readonly: true },
+  { id: 'drm', kind: 'bool2', reg: 178, shift: 12, label: 'DRM', pl: 'DRM', group: 'advanced', readonly: true },
   f({ id: 'ctRatio', reg: 347, label: 'CT Ratio', pl: 'Przekładnia CT', unit: ':1', group: 'advanced', readonly: true }),
   { id: 'upsDelay', kind: 'enum', reg: 209, label: 'UPS Delay', pl: 'Opóźnienie UPS', group: 'advanced', readonly: true, options: { 0: 'normal' } },
   { id: 'asymmetric', kind: 'bool', reg: 237, bit: 0, label: 'Asymmetric phase feeding', pl: 'Asymetryczne zasilanie faz', group: 'advanced', readonly: true,
