@@ -19,6 +19,10 @@ tokio = { version = "1", features = ["sync", "time", "macros"] }
 # rustls refuse to pick a default.
 rumqttc = { version = "0.25", default-features = false, features = ["use-rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+# Plant Token storage in the OS credential store: macOS Keychain, Windows
+# Credential Manager, Secret Service (GNOME Keyring, KWallet) on Linux, over
+# pure-Rust D-Bus so builds need no libdbus.
+keyring = { version = "3.6", features = ["apple-native", "windows-native", "async-secret-service", "tokio", "crypto-rust"] }
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-manual-roots", "json"] }
 
 [dev-dependencies]

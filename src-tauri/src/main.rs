@@ -1,12 +1,14 @@
 // Desktop shell for the Deye settings page (../src, bundled to
 // ../dist/deye-settings.html). The page holds all UI and protocol logic; this
 // side only opens what a browser page cannot: MQTT over TLS to the
-// GbbOptimizer broker (mqtt.rs) and the pairing-code POST (pairing.rs).
+// GbbOptimizer broker (mqtt.rs), the pairing-code POST (pairing.rs) and the
+// OS credential store for the Plant Token (secrets.rs).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod mqtt;
 mod pairing;
 mod roots;
+mod secrets;
 
 fn main() {
     // ring rather than aws-lc-rs (see Cargo.toml). rustls 0.23.48 deprecated
@@ -24,6 +26,8 @@ fn main() {
             mqtt::mqtt_publish,
             mqtt::mqtt_disconnect,
             pairing::pair_redeem,
+            secrets::token_stored,
+            secrets::token_forget,
         ])
         .run(tauri::generate_context!())
         .expect("failed to start the application");

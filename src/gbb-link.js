@@ -22,7 +22,8 @@ function orderId() {
 }
 
 export class GbbLink {
-  // cfg: { url, plantId, plantToken, toTopic, fromTopic, WebSocketImpl }
+  // cfg: { url, plantId, plantToken, remember, toTopic, fromTopic, WebSocketImpl }
+  // plantToken null (desktop app only): use the token in the OS credential store.
   constructor(cfg) {
     this.cfg = cfg;
     this.pending = null; // { id, resolve, reject, timer }
@@ -39,18 +40,19 @@ export class GbbLink {
   }
 
   async connect() {
-    const { url, plantId, plantToken, WebSocketImpl } = this.cfg;
+    const { url, plantId, plantToken, remember, WebSocketImpl } = this.cfg;
     // GbbOptimizer requires a ClientID ending with _{PlantId}. The prefix
     // must differ from the dongle's GbbConnect2_{PlantId}, or the broker
     // would drop the dongle's session in favour of this one.
     const rnd = Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, '0')).join('');
-    this.mqtt = new (NATIVE ? MqttTauri : MqttWs)({ url, clientId: `DeyeSettings${rnd}_${plantId}`, username: plantId, password: plantToken, WebSocketImpl });
+    this.mqtt = new (NATIVE ? MqttTauri : MqttWs)({ url, clientId: `DeyeSettings${rnd}_${plantId}`, username: plantId, password: plantToken, remember, WebSocketImpl });
     this.mqtt.onmessage = (topic, payload) => this.onMessage(topic, payload);
     this.mqtt.onclose = (why) => {
       this.failPending(new Error(why));
       if (this.onlost) this.onlost(why);
     };
     await this.mqtt.connect();
+    this.storeError = this.mqtt.storeError || null;
     await this.mqtt.subscribe(this.topics().from, 1);
   }
 

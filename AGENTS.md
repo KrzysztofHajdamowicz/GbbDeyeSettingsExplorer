@@ -3,6 +3,7 @@
 - Owner: Krzysztof Hajdamowicz. Talk to him in Polish; code, comments, commits and docs are in English.
 - Sibling repo: GbbDongle (firmware). Its `docs/protocol.md` plus Gbbsoft's GbbConnect2 are the protocol spec. Do not change protocol semantics here.
 - Never write to a real inverter or redeem a real pairing code unless Krzysztof asks: a code generated with "new token" rotates the plant's token and the dongle loses the cloud.
+- The Plant Token is stored only in the OS credential store, from Rust (`src-tauri/src/secrets.rs`); never in localStorage or a file, and a stored token is never handed back to the page.
 - Never log the Plant Token or a pairing code, and never put them in an error message.
 - The dongle holds one pending request; a newer one replaces a queued one. The app keeps one request in flight and matches answers by OrderId. The cloud's own requests share that slot.
 - Requests never carry `IsInvSetup`: the dongle treats it as the cloud's hourly setup message (GbbDongle `docs/protocol.md`, emergency sets).

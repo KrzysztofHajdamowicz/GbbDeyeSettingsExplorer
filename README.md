@@ -51,6 +51,10 @@ npm run fake-dongle -- --chatter &
 npm run smoke                     # protocol round trip
 ```
 
+The desktop app can keep the Plant Token in the operating system's credential
+store (macOS Keychain, Windows Credential Manager, Secret Service on Linux);
+the page never stores it and never gets a stored token back.
+
 In the app, use Plant Id `TEST1`, token `test-token` and broker
 `mqtt://127.0.0.1:1883` (desktop) or `ws://127.0.0.1:9001` (browser). Plain
 MQTT is accepted only to a broker on the same computer.

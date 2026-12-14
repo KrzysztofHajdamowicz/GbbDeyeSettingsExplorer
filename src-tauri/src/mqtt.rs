@@ -9,8 +9,9 @@
 // - the ClientID must end with "_{PlantId}" (GbbOptimizer rule) and must
 //   not be the dongle's "GbbConnect2_{PlantId}", which the broker would
 //   take over, dropping the dongle.
-// The Plant Token is passed to the broker only; it is never logged or
-// put in an error message.
+// The Plant Token is passed to the broker and the credential store only;
+// it is never logged or put in an error message. Surrounding whitespace is
+// dropped: copied from GbbOptimizer's page it often carries some.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -48,8 +49,21 @@ pub struct ConnectArgs {
     port: u16,
     tls: bool,
     plant_id: String,
-    token: String,
+    /// None: use the token stored for this plant (secrets.rs).
+    token: Option<String>,
+    /// After a successful login, store the token (true) or remove any stored
+    /// one (false).
+    remember: bool,
     client_id: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Connected {
+    session: u64,
+    /// Set when the credential store could not be updated; the session is
+    /// up regardless.
+    store_error: Option<String>,
 }
 
 #[derive(Clone, Serialize)]
@@ -72,9 +86,6 @@ fn valid_plant_id(p: &str) -> bool {
 fn check_connect(a: &ConnectArgs) -> Result<(), String> {
     if !valid_plant_id(&a.plant_id) {
         return Err("invalid Plant Id".into());
-    }
-    if a.token.is_empty() || a.token.len() > 128 {
-        return Err("invalid Plant Token".into());
     }
     let suffix = format!("_{}", a.plant_id);
     if !a.client_id.ends_with(&suffix) || a.client_id.len() > 64 || a.client_id.starts_with("GbbConnect2_") {
@@ -121,8 +132,18 @@ fn check_topic(s: &Session, topic: &str) -> Result<(), String> {
 /// accepted the login. Returns the session id that later calls and the
 /// mqtt-message / mqtt-closed events carry.
 #[tauri::command]
-pub async fn mqtt_connect(app: AppHandle, state: State<'_, MqttState>, args: ConnectArgs) -> Result<u64, String> {
+pub async fn mqtt_connect(app: AppHandle, state: State<'_, MqttState>, mut args: ConnectArgs) -> Result<Connected, String> {
+    args.plant_id = args.plant_id.trim().to_string();
     check_connect(&args)?;
+    let token = match args.token.as_deref().map(str::trim) {
+        Some(t) if !t.is_empty() => t.to_string(),
+        _ => crate::secrets::load_async(args.plant_id.clone())
+            .await?
+            .ok_or("no Plant Token given and none stored for this plant")?,
+    };
+    if token.len() > 128 || token.chars().any(char::is_control) {
+        return Err("invalid Plant Token".into());
+    }
     let mut slot = state.session.lock().await;
     if let Some(old) = slot.take() {
         let _ = old.client.disconnect().await;
@@ -131,7 +152,7 @@ pub async fn mqtt_connect(app: AppHandle, state: State<'_, MqttState>, args: Con
     let id = state.next_id.fetch_add(1, Ordering::Relaxed) + 1;
 
     let mut opts = MqttOptions::new(&args.client_id, &args.host, args.port);
-    opts.set_credentials(&args.plant_id, &args.token);
+    opts.set_credentials(&args.plant_id, &token);
     opts.set_keep_alive(KEEPALIVE);
     opts.set_clean_session(true);
     opts.set_max_packet_size(MAX_INCOMING, MAX_PUBLISH + 1024);
@@ -182,7 +203,13 @@ pub async fn mqtt_connect(app: AppHandle, state: State<'_, MqttState>, args: Con
     match tokio::time::timeout(CONNECT_TIMEOUT, ready_rx).await {
         Ok(Ok(Ok(()))) => {
             *slot = Some(Session { id, prefix: format!("{}/", args.plant_id), client, task });
-            Ok(id)
+            drop(slot);
+            let stored = if args.remember {
+                crate::secrets::save_async(args.plant_id, token).await
+            } else {
+                crate::secrets::forget_if_reachable_async(args.plant_id).await
+            };
+            Ok(Connected { session: id, store_error: stored.err() })
         }
         Ok(Ok(Err(reason))) => Err(reason),
         Ok(Err(_)) => Err("connection task ended".into()),
@@ -234,7 +261,7 @@ mod tests {
     use super::*;
 
     fn args(host: &str, tls: bool, client: &str) -> ConnectArgs {
-        ConnectArgs { host: host.into(), port: 8883, tls, plant_id: "J1234".into(), token: "t".into(), client_id: client.into() }
+        ConnectArgs { host: host.into(), port: 8883, tls, plant_id: "J1234".into(), token: Some("t".into()), remember: false, client_id: client.into() }
     }
 
     #[test]

@@ -28,10 +28,14 @@ export const state = {
   log: [],
   logOpen: saved('logOpen', false),
   form: {
-    tab: 'token', plantId: saved('plantId', ''), host: saved('host', ''), token: saved('token', ''), remember: Boolean(saved('token', '')),
+    tab: 'token', plantId: saved('plantId', ''), host: saved('host', ''), token: '', remember: false, stored: false,
     wsTemplate: saved(NATIVE ? 'brokerUrl' : 'wsTemplate', WS_URL_TEMPLATE), toTopic: saved('toTopic', ''), fromTopic: saved('fromTopic', ''), slave: saved('slave', 1), code: '',
   },
 };
+
+// Earlier builds could keep the token in localStorage; it lives only in the
+// desktop app's OS credential store now.
+try { localStorage.removeItem('deyeSettings.token'); } catch { /* storage blocked */ }
 
 export const t = (k) => STRINGS[state.lang][k] ?? k;
 const L = () => LOG[state.lang];
@@ -194,7 +198,6 @@ function persistForm() {
   const f = state.form;
   keep('plantId', f.plantId); keep('host', f.host); keep(NATIVE ? 'brokerUrl' : 'wsTemplate', f.wsTemplate); keep('slave', f.slave);
   keep('toTopic', f.toTopic); keep('fromTopic', f.fromTopic);
-  keep('token', f.remember ? f.token : '');
 }
 
 export async function connect() {
@@ -215,13 +218,16 @@ export async function connect() {
     Object.assign(f, { plantId: r.plantId, token: r.plantToken, host: r.host, tab: 'token' });
     log(L().paired(r.plantName, r.plantId, r.host), 'ok');
   }
-  if (!PLANT_ID_RE.test(f.plantId) || !f.token) return log(`${t('plantId')} / ${t('plantToken')}?`, 'err');
+  // Copied from GbbOptimizer's page, both often carry spaces around them.
+  f.plantId = f.plantId.trim();
+  f.token = f.token.trim();
+  if (!PLANT_ID_RE.test(f.plantId) || !(f.token || (NATIVE && f.stored))) return log(`${t('plantId')} / ${t('plantToken')}?`, 'err');
   const host = f.host || brokerFor(f.plantId);
   const url = BROKER_URL_RE.test(f.host) ? f.host : wsUrl(f.wsTemplate, host);
   state.conn = 'connecting';
   persistForm();
   render();
-  const link = new GbbLink({ url, plantId: f.plantId, plantToken: f.token, toTopic: f.toTopic || undefined, fromTopic: f.fromTopic || undefined });
+  const link = new GbbLink({ url, plantId: f.plantId, plantToken: f.token || null, remember: NATIVE && f.remember, toTopic: f.toTopic || undefined, fromTopic: f.fromTopic || undefined });
   link.onlost = (why) => { state.conn = 'disconnected'; state.link = null; log(L().lost(why), 'err'); render(); };
   try {
     await link.connect();
@@ -233,6 +239,10 @@ export async function connect() {
   state.link = link;
   state.conn = 'connected';
   log(L().connected(f.plantId, url.replace(/^[a-z]+:\/\//, '').split('/')[0]), 'ok');
+  if (link.storeError) log(L().storeFail(link.storeError), 'warn');
+  else if (NATIVE && (f.remember || f.stored)) log(f.remember ? L().remembered(f.plantId) : L().forgotten(f.plantId), 'ok');
+  f.stored = NATIVE && f.remember && !link.storeError;
+  f.token = '';
   render();
   return readAll();
 }
@@ -244,7 +254,8 @@ export function disconnect() {
   state.raw = {};
   state.edits = {};
   state.readAt = null;
-  if (!state.form.remember) state.form.token = '';
+  state.form.token = '';
+  checkStored();
   render();
 }
 
@@ -287,6 +298,29 @@ function confirmDialog(rows, regs) {
 
 function field(label, input) { return h('label', { class: 'field' }, h('span', null, label), input); }
 
+// Desktop app: whether the OS credential store holds a token for the Plant
+// Id in the form. The token itself never comes back to the page.
+export async function checkStored() {
+  const f = state.form;
+  if (!NATIVE || !PLANT_ID_RE.test(f.plantId.trim())) { f.stored = false; return; }
+  const id = f.plantId.trim();
+  const stored = await globalThis.__TAURI__.core.invoke('token_stored', { plantId: id }).catch(() => false);
+  if (f.plantId.trim() !== id) return;
+  f.stored = stored;
+  f.remember = f.remember || stored;
+  if (state.conn === 'disconnected') render();
+}
+
+async function forgetToken() {
+  const f = state.form;
+  try {
+    await globalThis.__TAURI__.core.invoke('token_forget', { plantId: f.plantId.trim() });
+    f.stored = false; f.remember = false;
+    log(L().forgotten(f.plantId.trim()), 'ok');
+  } catch (e) { log(L().storeFail(String(e)), 'err'); }
+  render();
+}
+
 function renderConnect() {
   const f = state.form;
   const tab = (id, label) => h('button', { class: 'tab' + (f.tab === id ? ' on' : ''), onclick: () => { f.tab = id; render(); } }, label);
@@ -294,11 +328,15 @@ function renderConnect() {
   const derived = f.plantId ? brokerFor(f.plantId) : '';
   const body = {
     token: [
-      field(t('plantId'), inp('plantId', { autocomplete: 'username', spellcheck: 'false', id: 'plantId' })),
-      field(t('plantToken'), inp('token', { type: 'password', autocomplete: 'current-password', id: 'plantToken' })),
+      field(t('plantId'), inp('plantId', { autocomplete: 'username', spellcheck: 'false', id: 'plantId', onchange: checkStored })),
+      field(t('plantToken'), inp('token', { type: 'password', autocomplete: 'current-password', id: 'plantToken', placeholder: f.stored ? t('tokenStored') : '' })),
       field(t('broker'), inp('host', { placeholder: derived || 'gbboptimizerN-mqtt.gbbsoft.pl', spellcheck: 'false', id: 'host' })),
-      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: f.remember, onchange: (e) => { f.remember = e.target.checked; render(); } }), t('remember')),
-      f.remember ? h('p', { class: 'warn' }, t('rememberWarn')) : null,
+      // Only the desktop app can keep the token, in the OS credential store;
+      // a browser page has no safe place for it.
+      NATIVE ? h('div', { class: 'row' },
+        h('label', { class: 'check' }, h('input', { type: 'checkbox', id: 'remember', checked: f.remember, onchange: (e) => { f.remember = e.target.checked; render(); } }), t('remember')),
+        f.stored ? h('button', { class: 'btn small', type: 'button', id: 'forget', onclick: forgetToken }, t('forget')) : null) : null,
+      NATIVE && f.stored && !f.remember ? h('p', { class: 'warn' }, t('forgetOnConnect')) : null,
     ],
     code: [
       field(t('code'), inp('code', { placeholder: 'J-EEH7-ABCD', spellcheck: 'false', autocomplete: 'off', id: 'pairCode' })),
@@ -370,5 +408,6 @@ export function render(soft) {
   renderLog();
 }
 
+checkStored();
 window.addEventListener('beforeunload', (e) => { if (Object.keys(state.edits).length || state.busy) e.preventDefault(); });
 render();

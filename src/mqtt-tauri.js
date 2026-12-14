@@ -7,8 +7,11 @@ const utf8out = new TextEncoder();
 
 export class MqttTauri {
   // url: mqtts://host:port (TLS) or mqtt://127.0.0.1:port (bench broker only)
-  constructor({ url, clientId, username, password }) {
-    this.cfg = { url, clientId, username, password };
+  // password null: the Rust side uses the token stored for this plant.
+  // remember: store the token after login (true) or remove a stored one.
+  constructor({ url, clientId, username, password, remember }) {
+    this.cfg = { url, clientId, username, password, remember: Boolean(remember) };
+    this.storeError = null;
     this.session = null;
     this.unlisten = [];
     this.onmessage = null; // (topic, Uint8Array payload)
@@ -34,9 +37,11 @@ export class MqttTauri {
       }),
     );
     try {
-      this.session = await T.core.invoke('mqtt_connect', {
-        args: { host: u.hostname, port, tls, plantId: this.cfg.username, token: this.cfg.password, clientId: this.cfg.clientId },
+      const r = await T.core.invoke('mqtt_connect', {
+        args: { host: u.hostname, port, tls, plantId: this.cfg.username, token: this.cfg.password || null, remember: this.cfg.remember, clientId: this.cfg.clientId },
       });
+      this.session = r.session;
+      this.storeError = r.storeError ?? null;
     } catch (e) {
       this.dropListeners();
       throw new Error(String(e));

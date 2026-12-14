@@ -21,7 +21,7 @@ jobs:
       - name: System packages (WebKitGTK, WebDriver, Xvfb)
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev webkit2gtk-driver xvfb
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev webkit2gtk-driver xvfb gnome-keyring dbus-x11
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -41,4 +41,7 @@ jobs:
         run: |
           cargo build --manifest-path src-tauri/Cargo.toml
           cargo install tauri-driver --locked
-          xvfb-run -a sh -c 'tauri-driver > tauri-driver.log 2>&1 & sleep 2; node test/e2e-tauri.mjs "$PWD/src-tauri/target/debug/deye-settings"'
+          xvfb-run -a sh -c 'tauri-driver > tauri-driver.log 2>&1 & sleep 2; node test/e2e-tauri.mjs "$PWD/src-tauri/target/debug/deye-settings"; rc=$?; kill %1; exit $rc'
+      - name: Plant Token in the OS credential store (GNOME Keyring)
+        run: |
+          xvfb-run -a dbus-run-session -- sh -c 'echo test | gnome-keyring-daemon --unlock --components=secrets > /dev/null; sleep 1; tauri-driver > tauri-driver-keychain.log 2>&1 & sleep 2; node test/e2e-keychain.mjs "$PWD/src-tauri/target/debug/deye-settings"; rc=$?; kill %1; exit $rc'
