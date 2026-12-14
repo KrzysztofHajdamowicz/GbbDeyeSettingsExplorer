@@ -30,6 +30,8 @@ try {
   await exec('const t=document.querySelector("#plantToken"); t.value=""; t.dispatchEvent(new Event("input"))');
   await type('#plantToken', 'test-token'); await click('#connect');
   await waitFor('const b=document.querySelector("#readAll"); return b && !b.disabled');
+  // The view choice persists between runs; the edit below needs the modern one.
+  await click('.seg button');
   await exec('const i=document.querySelector("input[data-id=maxCharge]"); i.value=String(150+Math.floor(Math.random()*50)); i.dispatchEvent(new Event("change"))');
   await click('#saveAll'); await sleep(300); await click('#confirm-ok');
   await sleep(500);

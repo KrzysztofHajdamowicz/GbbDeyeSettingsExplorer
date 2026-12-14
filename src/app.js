@@ -256,6 +256,10 @@ export function h(tag, attrs, ...kids) {
     if (v == null || v === false) continue;
     if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
     else if (k === 'class') el.className = v;
+    // Through CSSOM, not a style attribute: the desktop app's CSP carries a
+    // nonce, which makes WebKit drop 'unsafe-inline' and with it every
+    // style attribute.
+    else if (k === 'style') el.style.cssText = v;
     else if (k === 'value') el.value = v;
     else if (k === 'checked') el.checked = Boolean(v);
     else el.setAttribute(k, v === true ? '' : v);

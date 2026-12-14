@@ -52,7 +52,7 @@ function check(id, label, opts = {}) {
   const s = byId[id];
   const on = s ? Boolean(opts.eq !== undefined ? value(id) === opts.eq : value(id)) : false;
   const usable = s && !s.readonly && current(id) !== undefined && !state.busy;
-  return h('span', { class: 'lchk' + (opts.radio ? ' radio' : '') + (s && isDirty(id) ? ' dirty' : '') + (s ? '' : ' na') },
+  return h('span', { class: 'lchk' + (opts.radio ? ' radio' : '') + (opts.span ? ` span${opts.span}` : '') + (s && isDirty(id) ? ' dirty' : '') + (s ? '' : ' na') },
     h('button', {
       class: 'mark' + (on ? ' on' : ''), 'data-id': s ? id : null, disabled: !usable, title: s ? tip(s) : (state.lang === 'pl' ? 'rejestr nieznany' : 'register unknown'),
       onclick: () => setEdit(id, opts.eq !== undefined ? opts.eq : !on),
@@ -63,6 +63,8 @@ const radio = (id, opt, label) => check(id, label ?? byId[id].options[opt], { eq
 const lbl = (text, cls = '') => h('span', { class: 'lt ' + cls }, text);
 const na = (text) => h('span', { class: 'lbox na', title: state.lang === 'pl' ? 'rejestr nieznany' : 'register unknown' }, text ?? '—');
 const grid = (cols, ...cells) => h('div', { class: 'lgrid', style: `grid-template-columns:${cols}` }, cells);
+// Same, with tighter rows for the screens that hold eight or nine of them.
+const dense = (cols, ...cells) => h('div', { class: 'lgrid dense', style: `grid-template-columns:${cols}` }, cells);
 const pctOrV = (pctId, vId) => (value('battMode') === 'volt' ? vId : pctId);
 
 // ---- settings pages -------------------------------------------------------
@@ -106,13 +108,13 @@ const PAGES = {
       grid('1fr 1fr', check('hardExport', 'Hard export control set'), lbl(''), lbl('P'), na('—'))),
   ] },
   grid: { title: 'Grid Setting', tag: 'Grid\nSet', titles: ['Grid code selection', 'Connect', 'IP protection', 'F(W)', 'P(U)Q(U)', 'Q(P)PF(P)', 'LVRT'], pages: [
-    () => grid('1fr 1.6fr 0.5fr',
+    () => grid('0.95fr 1.25fr 1fr',
       lbl('Grid Mode'), box('gridMode'), lbl(value('gridMode') !== undefined ? `${value('gridMode')}/37` : ''),
       lbl('Grid Frequency'), radio('gridFreq', 0), lbl('Phase Type'),
       lbl(''), radio('gridFreq', 1), radio('phaseType', 0),
       lbl(''), lbl(''), radio('phaseType', 1),
       lbl('Grid Level'), na('LN:230VAC LL:400VAC'), lbl(''),
-      check('itSystem', 'IT system-neutral is not grounded'), lbl(''), lbl('')),
+      check('itSystem', 'IT system-neutral is not grounded', { span: 3 })),
     () => grid('1.2fr 1fr 1.2fr 1fr',
       lbl('Normal connect'), lbl(''), lbl('Normal Ramp rate'), na(),
       lbl('Reconnect after trip'), lbl(''), lbl('Reconnect Ramp rate'), na(),
@@ -139,19 +141,19 @@ const PAGES = {
     () => h('div', { class: 'lcenter' }, lbl('Language Select'), na('English'), lbl('Up and down select language')),
   ] },
   gen: { title: 'Gen Port Use', tag: 'PORT\nSet', pages: [
-    () => grid('1.3fr 0.3fr 1.6fr 0.8fr',
-      lbl('Mode'), lbl(''), check('acCoupleGrid', 'AC couple on grid side'), lbl(''),
-      radio('genPortMode', 0), lbl(''), check('acCoupleLoad', 'AC couple on load side'), lbl(''),
-      lbl('Rated Power', 'sm'), lbl(''), check('genToGrid', 'GEN connect to Grid input'), lbl(''),
+    () => dense('1fr 0.95fr 0.35fr 0.75fr',
+      lbl('Mode'), check('acCoupleGrid', 'AC couple on grid side', { span: 3 }),
+      radio('genPortMode', 0), check('acCoupleLoad', 'AC couple on load side', { span: 3 }),
+      lbl('Rated Power', 'sm'), check('genToGrid', 'GEN connect to Grid input', { span: 3 }),
       na('—'), lbl(''), lbl(''), lbl(''),
-      radio('genPortMode', 1), lbl(''), check('onGridAlwaysOn', 'On Grid always on'), lbl(''),
-      lbl(''), lbl('AC Couple Frz High', 'span2 sm'), lbl(''),
+      radio('genPortMode', 1), check('onGridAlwaysOn', 'On Grid always on', { span: 3 }),
+      lbl(''), lbl('AC Couple Frz High', 'sm'), lbl(''), lbl(''),
       lbl(''), box('acCoupleFrz'), lbl('OFF', 'r'), box('smartOffSoc'),
       radio('genPortMode', 2), lbl(''), lbl('ON', 'r'), box('smartOnSoc'),
-      check('miCutoff', 'MI export to Grid cutoff'), lbl(''), lbl(''), lbl('')),
+      check('miCutoff', 'MI export to Grid cutoff', { span: 3 }), lbl('')),
   ] },
   advanced: { title: 'Advanced Function', tag: 'Func\nSet', pages: [
-    () => grid('1.1fr 0.75fr 0.65fr',
+    () => grid('1.15fr 0.8fr 0.55fr',
       check('arcFault', 'Solar Arc Fault ON'), check('genPeakShaveOn', 'Gen peak-shaving'), lbl(''),
       check('clearArc', 'Clear Arc_Fault'), check('gridVarComp', 'Grid Var Comp'), lbl(''),
       check('selfcheck', 'System selfcheck'), box('ctRatio'), lbl('CT Ratio'),
