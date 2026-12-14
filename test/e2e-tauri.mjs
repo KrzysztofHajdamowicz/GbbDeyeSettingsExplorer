@@ -10,9 +10,10 @@ const app = process.argv[2];
 const s = await call('POST', '/session', { capabilities: { alwaysMatch: { 'tauri:options': { application: app } } } });
 const S = `/session/${s.sessionId}`;
 const exec = (script, args = []) => call('POST', `${S}/execute/sync`, { script, args });
-const find = async (css) => Object.values(await call('POST', `${S}/element`, { using: 'css selector', value: css }))[0];
-const click = async (css) => call('POST', `${S}/element/${await find(css)}/click`, {});
-const type = async (css, text) => { await exec(`const e=document.querySelector('${css}'); e.value=''; e.dispatchEvent(new Event('input'))`); return call('POST', `${S}/element/${await find(css)}/value`, { text }); };
+// Through the page, not element references: the connect form re-renders
+// when the keychain lookup answers, which would leave a reference stale.
+const click = (css) => exec('document.querySelector(arguments[0]).click()', [css]);
+const type = (css, text) => exec('const e=document.querySelector(arguments[0]); e.value=arguments[1]; e.dispatchEvent(new Event("input"))', [css, text]);
 const waitFor = async (js, ms = 60000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await exec(js)) return; await sleep(300); } throw new Error('timeout: ' + js); };
 const shot = async (path) => { const b64 = await call('GET', `${S}/screenshot`); (await import('node:fs')).writeFileSync(path, Buffer.from(b64, 'base64')); };
 try {
