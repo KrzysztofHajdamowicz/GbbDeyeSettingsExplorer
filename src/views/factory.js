@@ -97,7 +97,7 @@ const PAGES = {
       radio('limitMode', 1), check('solarSell', 'Solar Sell'), lbl(''),
       radio('limitMode', 2), check('solarSell', 'Solar Sell'), lbl(''),
       h('span', { class: 'lpair' }, lbl('Max Sell Power'), box('maxSell', { raw: true })), lbl('Zero-export Power'), box('zeroExport', { raw: true }),
-      lbl('Energy pattern'), check('energyPriority', 'Batt First', { eq: 2 }), check('energyPriority', 'Load First', { eq: 3 }),
+      lbl('Energy pattern'), check('energyPriority', 'Batt First', { eq: 0 }), check('energyPriority', 'Load First', { eq: 1 }),
       check('gridPeakShaveOn', 'Grid Peak Shaving'), box('gridPeakShave'), lbl('Power')),
     () => touPage(),
     () => h('div', { class: 'lmissing' }, state.lang === 'pl' ? 'Brak zdjęcia ekranu Work Mode3.' : 'No photo of the Work Mode3 screen yet.'),

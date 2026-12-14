@@ -33,7 +33,7 @@ export const SETTINGS = [
   },
   f({ id: 'battCapacity', reg: 102, label: 'Batt Capacity', pl: 'Pojemność baterii', unit: 'Ah', min: 0, max: 2000, group: 'battery' }),
   f({ id: 'maxCharge', reg: 108, label: 'Max A Charge', pl: 'Maks. prąd ładowania', unit: 'A', min: 0, max: 350, group: 'battery', managed: true }),
-  f({ id: 'maxDischarge', reg: 109, label: 'Max A Discharge', pl: 'Maks. prąd rozładowania', unit: 'A', min: 0, max: 350, group: 'battery' }),
+  f({ id: 'maxDischarge', reg: 109, label: 'Max A Discharge', pl: 'Maks. prąd rozładowania', unit: 'A', min: 0, max: 350, group: 'battery', managed: true }),
   { id: 'activateBatt', kind: 'bool', reg: 112, bit: 0, invert: true, label: 'Activate Battery', pl: 'Wybudzanie baterii (Activate Battery)', group: 'battery',
     unverified: 'register 112 bit 0 is "battery 1 wake-up, 0 = enabled"' },
 
@@ -95,15 +95,16 @@ export const SETTINGS = [
   // 81) and "Lock out all changes" (register unknown).
 
   // System Work Mode, page "Work Mode1"
-  { id: 'limitMode', kind: 'enum', reg: 142, label: 'Work Mode', pl: 'Tryb pracy', group: 'work',
+  { id: 'limitMode', kind: 'enum', reg: 142, label: 'Work Mode', pl: 'Tryb pracy', group: 'work', managed: true,
     options: { 0: 'Selling First', 1: 'Zero Export To Load', 2: 'Zero Export To CT' } },
-  f({ id: 'maxSolar', reg: 340, label: 'Max Solar Power', pl: 'Maks. moc PV', unit: 'W', min: 0, max: 65000, group: 'work' }),
+  f({ id: 'maxSolar', reg: 340, label: 'Max Solar Power', pl: 'Maks. moc PV', unit: 'W', min: 0, max: 65000, group: 'work', managed: true }),
   { id: 'solarSell', kind: 'bool', reg: 145, bit: 0, label: 'Solar Sell', pl: 'Sprzedaż nadwyżki PV', group: 'work',
     unverified: 'the LCD shows Solar Sell twice (Zero Export To Load / To CT); both are mapped to register 145' },
   f({ id: 'maxSell', reg: 143, label: 'Max Sell Power', pl: 'Maks. moc oddawana do sieci', unit: 'W', min: 0, max: 65000, group: 'work', managed: true }),
   f({ id: 'zeroExport', reg: 104, label: 'Zero-export Power', pl: 'Moc zero-export', unit: 'W', min: 0, max: 1000, group: 'work' }),
-  { id: 'energyPriority', kind: 'enum', reg: 141, mask: 0b11, label: 'Energy pattern', pl: 'Priorytet energii', group: 'work',
-    options: { 2: 'Batt First', 3: 'Load First' }, unverified: 'bits 0-1 of register 141: 10 battery first, 11 load first' },
+  // Inverters read back 0/1 here; bit 1 is kept as read on writes.
+  { id: 'energyPriority', kind: 'enum', reg: 141, mask: 0b1, label: 'Energy pattern', pl: 'Priorytet energii', group: 'work',
+    options: { 0: 'Batt First', 1: 'Load First' }, unverified: 'register 141 bit 0: 0 battery first, 1 load first' },
   { id: 'gridPeakShaveOn', kind: 'bool2', reg: 178, shift: 4, label: 'Grid Peak Shaving', pl: 'Peak shaving z sieci', group: 'work', managed: true },
   f({ id: 'gridPeakShave', reg: 191, label: 'Grid Peak Shaving Power', pl: 'Peak shaving z sieci: moc', unit: 'W', min: 0, max: 65000, group: 'work', managed: true }),
   // "Grid Peak Shaving" checkbox: enable bit not identified in the register map.
