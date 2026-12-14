@@ -43,7 +43,7 @@ export const SETTINGS = [
   f({ id: 'gridStartSoc', reg: 127, byte: 'lo', label: 'Grid Start', pl: 'Start ładowania z sieci', unit: '%', min: 0, max: 100, group: 'charge', when: (v) => v.battMode !== 'volt' }),
   f({ id: 'gridStartV', reg: 126, scale: 0.01, label: 'Grid Start', pl: 'Start ładowania z sieci', unit: 'V', min: 38, max: 63, group: 'charge', when: (v) => v.battMode === 'volt' }),
   f({ id: 'genChargeA', reg: 125, label: 'Gen A', pl: 'Prąd ładowania z generatora', unit: 'A', min: 0, max: 350, group: 'charge' }),
-  f({ id: 'gridChargeA', reg: 128, label: 'Grid A', pl: 'Prąd ładowania z sieci', unit: 'A', min: 0, max: 350, group: 'charge' }),
+  f({ id: 'gridChargeA', reg: 128, label: 'Grid A', pl: 'Prąd ładowania z sieci', unit: 'A', min: 0, max: 350, group: 'charge', managed: true }),
   { id: 'genCharge', kind: 'bool', reg: 129, bit: 0, label: 'Gen Charge', pl: 'Ładowanie z generatora', group: 'charge' },
   { id: 'gridCharge', kind: 'bool', reg: 130, bit: 0, label: 'Grid Charge', pl: 'Ładowanie z sieci', group: 'charge' },
   { id: 'genSignal', kind: 'bool', reg: 140, bit: 1, label: 'Gen Signal', pl: 'Sygnał generatora', group: 'charge' },
