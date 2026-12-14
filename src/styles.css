@@ -36,9 +36,11 @@ h2 { font-size: 16px; margin: 0 0 8px; display: inline; }
 .tile { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; display: grid; }
 .tile span { color: var(--muted); font-size: 13px; } .tile b { font-size: 26px; } .tile small { color: var(--muted); }
 #group-tou { grid-column: 1 / -1; }
+.cards > * { min-width: 0; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 12px; align-items: start; }
 details.card > summary { cursor: pointer; }
 .srow { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; padding: 7px 0; border-top: 1px solid var(--line); }
+.sctl { min-width: 0; } .sctl select { max-width: 230px; text-overflow: ellipsis; }
 .srow.dirty { background: var(--dirty); margin: 0 -8px; padding: 7px 8px; border-radius: 6px; }
 .srow.bad small { color: var(--err); }
 .slabel small { display: block; color: var(--muted); font-size: 12px; }

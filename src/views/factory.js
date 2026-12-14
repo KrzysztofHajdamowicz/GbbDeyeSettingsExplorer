@@ -86,7 +86,7 @@ const PAGES = {
       lbl('Gen Max Run Time', 'span2'), box('genMaxRun'),
       lbl('Gen Down Time', 'span2'), box('genDown')),
     () => grid('1fr 1.2fr 1fr',
-      lbl('Lithium Mode'), box('lithiumMode', { raw: true }), lbl(format(byId.lithiumMode, value('lithiumMode'))),
+      lbl('Lithium Mode'), box('lithiumMode', { raw: true }), lbl(byId.lithiumMode.lcd[value('lithiumMode')] ?? (byId.lithiumMode.options[value('lithiumMode')] ?? '').replace(/^\d+ · /, ''), 'sm'),
       lbl('Shutdown'), box(pctOrV('shutdownSoc', 'shutdownV')), lbl(''),
       lbl('Low Batt'), box(pctOrV('lowBattSoc', 'lowBattV')), lbl(''),
       lbl('Restart'), box(pctOrV('restartSoc', 'restartV')), lbl('')),

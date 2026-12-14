@@ -53,7 +53,22 @@ export const SETTINGS = [
 
   // Battery Setting, page "Batt set3"
   { id: 'lithiumMode', kind: 'enum', reg: 223, label: 'Lithium Mode', pl: 'Protokół BMS (Lithium Mode)', group: 'battery',
-    options: { 0: 'PYLON', 1: 'Tianbangda RS485', 2: 'KOK', 3: 'Keith' }, numeric: true, min: 0, max: 99 },
+    // Protocol list from the owner, 2026-12-14. `lcd` is the short name the
+    // inverter shows next to the number.
+    options: {
+      0: '00 · CAN: Pylontech (ZTE), DLG, PYLON, SOLAX (generic CAN)',
+      1: '01 · RS485: Tianbangda (Modbus)',
+      2: '02 · KOK',
+      3: '03 · Keith',
+      4: '04 · Tuopai',
+      5: '05 · RS485: Pylontech',
+      6: '06 · RS485: Jielisi',
+      7: '07 · RS485: Sunwoda',
+      8: '08 · RS485: Xinruineng',
+      9: '09 · RS485: Tianbangda',
+      10: '10 · CAN: Shenggao Electric',
+    },
+    lcd: { 0: 'PYLON' }, numeric: true, min: 0, max: 99 },
   f({ id: 'shutdownSoc', reg: 115, label: 'Shutdown', pl: 'Wyłączenie przy', unit: '%', min: 0, max: 100, group: 'battery', when: (v) => v.battMode !== 'volt' }),
   f({ id: 'lowBattSoc', reg: 117, label: 'Low Batt', pl: 'Niski poziom baterii', unit: '%', min: 0, max: 100, group: 'battery', when: (v) => v.battMode !== 'volt' }),
   f({ id: 'restartSoc', reg: 116, label: 'Restart', pl: 'Ponowne załączenie przy', unit: '%', min: 0, max: 100, group: 'battery', when: (v) => v.battMode !== 'volt' }),
