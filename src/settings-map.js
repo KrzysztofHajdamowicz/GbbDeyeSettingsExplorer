@@ -122,7 +122,12 @@ export const SETTINGS = [
   { id: 'itSystem', kind: 'bool', reg: 236, bit: 0, label: 'IT system-neutral is not grounded', pl: 'Sieć IT (N nieuziemiony)', group: 'grid', readonly: true },
   f({ id: 'reconnectTime', reg: 180, label: 'Reconnection Time', pl: 'Czas ponownego połączenia', unit: 's', group: 'grid', readonly: true }),
   f({ id: 'reconnVMax', reg: 350, scale: 0.1, label: 'High voltage', pl: 'Ponowne połączenie: maks. napięcie', unit: 'V', group: 'grid', readonly: true }),
-  f({ id: 'reconnVMin', reg: 351, scale: 0.1, label: 'Low voltage', pl: 'Ponowne połączenie: min. napięcie', unit: 'V', group: 'grid', readonly: true }),
+  // GbbOptimizer forces off-grid by raising this above the grid voltage
+  // (260-270 V; the inverter disconnects at once) and restores it (196.5 V
+  // on the owner's inverter) at the end of the time slot (owner, 2026-12-14).
+  f({ id: 'reconnVMin', reg: 351, scale: 0.1, label: 'Low voltage', pl: 'Ponowne połączenie: min. napięcie', unit: 'V', group: 'grid', readonly: true,
+    managed: true, unverified: 'reg 351 matches the 196.5 V the LCD shows; not yet read from an inverter',
+    alert: (v) => v > 230 && 'offGridForced' }),
   f({ id: 'reconnFMax', reg: 352, scale: 0.01, label: 'High frequency', pl: 'Ponowne połączenie: maks. częstotliwość', unit: 'Hz', group: 'grid', readonly: true }),
   f({ id: 'reconnFMin', reg: 353, scale: 0.01, label: 'Low frequency', pl: 'Ponowne połączenie: min. częstotliwość', unit: 'Hz', group: 'grid', readonly: true }),
   f({ id: 'ovLong', reg: 362, scale: 0.1, label: 'Over voltage U>(10 min. running mean)', pl: 'Nadnapięcie (średnia 10 min)', unit: 'V', group: 'grid', readonly: true }),

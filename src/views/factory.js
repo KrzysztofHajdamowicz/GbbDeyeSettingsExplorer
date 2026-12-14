@@ -41,6 +41,8 @@ function tip(s) {
   const parts = [`reg ${(s.regs || [s.reg]).join('+')}`];
   if (s.readonly) parts.push(state.lang === 'pl' ? 'tylko odczyt' : 'read only');
   if (s.managed) parts.push(t('managedHint'));
+  const alert = s.alert && value(s.id) !== undefined && s.alert(value(s.id));
+  if (alert) parts.push('⚠ ' + t(alert));
   if (s.unverified) parts.push(`${t('unverifiedHint')}: ${s.unverified}`);
   if (isDirty(s.id)) parts.push(`${state.lang === 'pl' ? 'było' : 'was'} ${format(s, current(s.id))}`);
   return parts.join('\n');

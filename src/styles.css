@@ -46,6 +46,7 @@ details.card > summary { cursor: pointer; }
 .num { display: inline-flex; align-items: center; gap: 4px; } .num input { width: 110px; text-align: right; } .unit { color: var(--muted); min-width: 22px; }
 .ro { font-variant-numeric: tabular-nums; }
 .chip { font-size: 11px; border-radius: 99px; padding: 0 6px; margin-left: 6px; vertical-align: 1px; }
+.chip.alert { background: #ffe0e0; color: #9a1c1c; white-space: normal; }
 .chip.managed { background: #e3ecff; color: #1d4fb8; } .chip.unverified { background: #fff0d6; color: #8a5300; }
 .switch { position: relative; display: inline-block; width: 40px; height: 22px; }
 .switch input { opacity: 0; width: 100%; height: 100%; margin: 0; position: absolute; z-index: 1; cursor: pointer; }

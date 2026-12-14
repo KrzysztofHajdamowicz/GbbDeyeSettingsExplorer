@@ -37,7 +37,9 @@ export function control(s, extra = {}) {
 }
 
 function chips(s) {
+  const alert = s.alert && value(s.id) !== undefined && s.alert(value(s.id));
   return [
+    alert ? h('span', { class: 'chip alert', title: t(alert) }, '⚠ ' + t(alert)) : null,
     s.managed ? h('span', { class: 'chip managed', title: t('managedHint') }, t('managed')) : null,
     s.unverified ? h('span', { class: 'chip unverified', title: `${t('unverifiedHint')}: ${s.unverified}` }, t('unverified')) : null,
   ];

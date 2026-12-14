@@ -4,6 +4,9 @@
 // replaced by the reply frame or an Error. Answers are matched by OrderId;
 // fromDevice traffic for the cloud's own requests is ignored.
 //
+// The header never carries IsInvSetup: on the dongle that flag marks the
+// cloud's hourly setup message and re-arms its emergency-set logic.
+//
 // One request at a time: the dongle holds a single pending request and a
 // newer one replaces a queued one, so the app never has two in flight.
 

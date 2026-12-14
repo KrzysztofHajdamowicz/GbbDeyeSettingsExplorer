@@ -5,6 +5,7 @@
 - Never write to a real inverter or redeem a real pairing code unless Krzysztof asks: a code generated with "new token" rotates the plant's token and the dongle loses the cloud.
 - Never log the Plant Token or a pairing code, and never put them in an error message.
 - The dongle holds one pending request; a newer one replaces a queued one. The app keeps one request in flight and matches answers by OrderId. The cloud's own requests share that slot.
+- Requests never carry `IsInvSetup`: the dongle treats it as the cloud's hourly setup message (GbbDongle `docs/protocol.md`, emergency sets).
 - The MQTT ClientID must end with `_{PlantId}` and must not be `GbbConnect2_{PlantId}` (the dongle's), or the broker drops the dongle.
 - Grid-code, advanced and wind settings are read-only on purpose. Factory reset and similar actions are never written.
 - The Rust side trusts only the Certum roots in `src-tauri/certs/` (same as the dongle firmware) and connects over TLS only to `*.gbbsoft.pl`.
